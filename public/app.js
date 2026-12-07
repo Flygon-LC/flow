@@ -394,18 +394,18 @@ function fit(){
   renderCanvas();
 }
 // Tidy up: lay the whole mind map out again (mindmap-layout.js), one undo step, then fit it in view.
-// A card resized narrower than its longest word would break that word mid-letters: Tidy up widens
+// A card narrower than its longest word would break that word mid-letters: Tidy up widens
 // it (to the grid) so every word of its name fits on a line.
 let measureCtx=null;
 function wordFitWidths(c){
   const out=new Map();measureCtx??=document.createElement('canvas').getContext('2d');
   for(const n of c.nodes){
-    if(n.type==='area'||!n.w)continue;
+    if(n.type==='area')continue;
     const el=document.querySelector(`#canvas [data-node="${CSS.escape(n.id)}"]`),nm=el?.querySelector('.nm');if(!nm)continue;
     measureCtx.font=getComputedStyle(nm).font;
     const word=Math.max(0,...String(n.name||'').split(/\s+/).map(s=>measureCtx.measureText(s).width));
     const need=Math.ceil(el.offsetWidth-nm.offsetWidth+word+2);
-    if(n.w<need)out.set(n.id,Math.ceil(need/GRID)*GRID);
+    if(size(n)[0]<need)out.set(n.id,Math.ceil(need/GRID)*GRID);
   }
   return out;
 }
