@@ -394,11 +394,27 @@ function fit(){
   renderCanvas();
 }
 // Tidy up: lay the whole mind map out again (mindmap-layout.js), one undo step, then fit it in view.
+// A card resized narrower than its longest word would break that word mid-letters: Tidy up widens
+// it (to the grid) so every word of its name fits on a line.
+let measureCtx=null;
+function wordFitWidths(c){
+  const out=new Map();measureCtx??=document.createElement('canvas').getContext('2d');
+  for(const n of c.nodes){
+    if(n.type==='area'||!n.w)continue;
+    const el=document.querySelector(`#canvas [data-node="${CSS.escape(n.id)}"]`),nm=el?.querySelector('.nm');if(!nm)continue;
+    measureCtx.font=getComputedStyle(nm).font;
+    const word=Math.max(0,...String(n.name||'').split(/\s+/).map(s=>measureCtx.measureText(s).width));
+    const need=Math.ceil(el.offsetWidth-nm.offsetWidth+word+2);
+    if(n.w<need)out.set(n.id,Math.ceil(need/GRID)*GRID);
+  }
+  return out;
+}
 function tidy(){
-  const c=chart(),pos=tidyLayout(c,size);
-  const moved=c.nodes.some(n=>{const p=pos.get(n.id);return p&&(p.x!==n.x||p.y!==n.y||(p.w&&(p.w!==size(n)[0]||p.h!==size(n)[1])))});
+  const c0=chart(),wide=wordFitWidths(c0);
+  const c=wide.size?{...c0,nodes:c0.nodes.map(n=>wide.has(n.id)?{...n,w:wide.get(n.id)}:n)}:c0,pos=tidyLayout(c,size);
+  const moved=wide.size||c.nodes.some(n=>{const p=pos.get(n.id);return p&&(p.x!==n.x||p.y!==n.y||(p.w&&(p.w!==size(n)[0]||p.h!==size(n)[1])))});
   if(!moved){toast('Already tidy');return}
-  change(()=>{for(const n of chart().nodes){const p=pos.get(n.id);if(!p)continue;n.x=p.x;n.y=p.y;if(p.w){n.w=p.w;n.h=p.h}}});
+  change(()=>{for(const n of chart().nodes){if(wide.has(n.id))n.w=wide.get(n.id);const p=pos.get(n.id);if(!p)continue;n.x=p.x;n.y=p.y;if(p.w){n.w=p.w;n.h=p.h}}});
   requestAnimationFrame(fit);toast('Tidied up · Ctrl Z to undo');
 }
 function zoom(f,x=$('#canvas').clientWidth/2,y=$('#canvas').clientHeight/2){
