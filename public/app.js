@@ -922,6 +922,15 @@ async function openOfficeLink(){
 }
 window.addEventListener('flow:session',()=>openOfficeLink());
 window.addEventListener('popstate',()=>openOfficeLink());
+// Installed app (manifest.webmanifest, launch_handler focus-existing): a Flow link opened from elsewhere, such as
+// Saguaro's Flow 3D button, brings this window forward instead of opening another. The window keeps its state; a
+// link to another place in Flow (#office, #devops/card/4) moves there as Back / Forward would.
+window.launchQueue?.setConsumer(({targetURL})=>{
+  let u;try{u=new URL(targetURL)}catch{return}
+  if(u.origin!==location.origin||u.pathname+u.search!==location.pathname+location.search){if(u.origin===location.origin)location.assign(u.href);return}
+  if(u.hash===location.hash)return;
+  history.pushState(null,'',u.hash||location.pathname);dispatchEvent(new PopStateEvent('popstate'));
+});
 // Notifications when your own agents wait, while the 3D office is closed (office-alerts.js; off until turned
 // on in the office). Clicking one opens the office on that agent, as #office/<id> does.
 startOfficeAlerts({open:({id})=>{history.replaceState(null,'','#office/'+encodeURIComponent(id));openOfficeLink()}});

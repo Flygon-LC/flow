@@ -7,7 +7,7 @@ import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {resolve,extname,sep,join} from 'node:path';
 import {readRaw} from './lib/body.mjs';
 const root=fileURLToPath(new URL('./public/',import.meta.url));
-const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.json':'application/json','.txt':'text/plain','.md':'text/markdown'};
+const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.json':'application/json','.txt':'text/plain','.md':'text/markdown','.webmanifest':'application/manifest+json'};
 // Storage: BACKUP_DIR, SAVES_DIR and INBOX_DIR (e.g. a Railway volume at /data/backups, /data/saves,
 // /data/inbox). Without INBOX_DIR the inbox sits beside BACKUP_DIR when that is set.
 const backupRoot=process.env.BACKUP_DIR?pathToFileURL(process.env.BACKUP_DIR.replace(/[\/]?$/,'/')):new URL('./data/',import.meta.url);
