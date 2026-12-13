@@ -26,6 +26,7 @@ const P={
   bellOff:'<path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0M3 3l18 18"/>',
   volume:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   volumeOff:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 5 6M22 9l-5 6"/>',
+  glasses:'<circle cx="6.5" cy="15" r="3.5"/><circle cx="17.5" cy="15" r="3.5"/><path d="M10 15h4M3 15l2.5-8H8M21 15l-2.5-8H16"/>',
   cube3d:'<rect x="3" y="8" width="13" height="13" rx="1"/><path d="M3 8l5-5h13v13l-5 5M16 8l5-5"/>',
   pHigh:'<path d="m6 13 6-6 6 6M6 19l6-6 6 6"/>',
   pMed:'<path d="M6 9h12M6 15h12"/>',

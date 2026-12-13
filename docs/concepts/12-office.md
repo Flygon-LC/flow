@@ -70,6 +70,7 @@ Open **?** in the office header for the control list and the option to turn off 
 | Top-down overview | Press **O** or select the overview button |
 | Go to a place, a person or an agent | Press **G** or select the compass button, then pick from the list or type to find one |
 | Minimap | Press **N** or select the map button to show or hide it. Click the map to walk there |
+| 3D display | Select the glasses button: the office goes full screen, drawn side by side (left eye, right eye) for a glasses-free 3D monitor. On a Samsung Odyssey 3D, pick **Side by side** in its 3D popup. **3D depth** in the office controls sets how strong the effect is. Esc leaves it |
 | Edit your look | Press **L**, select the shirt button, click yourself, or press **E** at the mirror in your room or on yourself |
 | Gamepad | Left stick to walk, right stick to orbit, **A** to jump, **B** or **X** to sprint |
 | Mute / unmute | **M**, or the mic button in the voice bar |

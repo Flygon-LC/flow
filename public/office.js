@@ -5,6 +5,7 @@
 // small POSTs to /api/office/{env}/… The server redacts other people's agents per viewer, so what
 // arrives here is already what this person may see. Loaded on demand from the AgentFlow toolbar.
 import * as THREE from './vendor/three/three.module.min.js';
+import {createStereo,stereoPointerX,DEPTH_MIN,DEPTH_MAX} from './office-stereo.js';
 import {icon} from './icons.js';
 import {closePicker,esc,ib,openPicker,pickerOpen,uid} from './ui.js';
 import {detailModal} from './modal.js';
@@ -91,6 +92,7 @@ export function openOffice(opts){
         <button type="button" class="ib" data-of="goto" aria-label="Go to a place, a person or an agent" aria-expanded="false" data-tip="Go to… (G)">${icon('compass')}</button>
         <button type="button" class="ib" data-of="map" aria-label="Minimap" aria-pressed="true" data-tip="Minimap (N)">${icon('map')}</button>
         <button type="button" class="ib" data-of="overview" aria-label="Office overview" aria-pressed="false" data-tip="Overview (O)">${icon('cube3d')}</button>
+        <button type="button" class="ib" data-of="stereo" aria-label="3D display" aria-pressed="false" data-tip="3D display (side by side)">${icon('glasses')}</button>
         <button type="button" class="ib" data-of="controls" aria-label="Office controls" aria-expanded="false" data-tip="Office controls">?</button>
       </div>
       <span class="sep" aria-hidden="true"></span>
@@ -130,8 +132,10 @@ export function openOffice(opts){
         <dt>Status</dt><dd>Available, Focus, Do not disturb or Away, from the header</dd>
         <dt>Voice</dt><dd>Walk into the Meeting room to talk. M mutes; hold V to talk if push-to-talk is on. Talk to people nearby from the voice bar.</dd>
         <dt>Decorate</dt><dd>Inside your room: place props, R to rotate, Delete to remove, Esc to leave</dd>
+        <dt>3D display</dt><dd>The glasses button draws the office side by side, full screen, for a glasses-free 3D monitor (Samsung Odyssey 3D: pick Side by side in its 3D popup). Esc leaves it.</dd>
         <dt>Your look</dt><dd>L, the shirt button, the mirror in your room, or E (or a click) on yourself</dd></dl>
       <label><input type="checkbox" class="of-auto-camera" checked> Recenter while moving</label>
+      <label class="of-stereo-row">3D depth <input type="range" class="of-stereo-depth" min="${DEPTH_MIN}" max="${DEPTH_MAX}" step="0.25" aria-label="3D display depth"></label>
       <label class="of-motion-row" hidden><input type="checkbox" class="of-motion"> Sea motion (the deck sways gently)</label>
     </aside>
     <aside class="of-panel" id="of-side-panel" hidden></aside><div class="of-menu" hidden role="menu"></div>`;
@@ -157,7 +161,7 @@ export function openOffice(opts){
     targets:()=>chatTargets({people:[...office.people.values()],live:office.live.get(office.meKey)||[],agentflow:afAgents(),meKey:office.meKey}),
     sendDirect:(target,body)=>postJson('/api/chat/send',{office:{env:office.env,target},body})});
   root.querySelector('.of-switch')?.addEventListener('change',e=>{switchTo(e.target.value)});
-  addEventListener('keydown',onKey,true);addEventListener('keyup',onKeyUp,true);addEventListener('blur',clearKeys);
+  addEventListener('keydown',onKey,true);addEventListener('keyup',onKeyUp,true);addEventListener('blur',clearKeys);document.addEventListener('fullscreenchange',stereoFullscreen);
   S.presence=attachOfficeStatus(S,{officeBox,refreshColliders:updateColliders});
   // Your T3 threads (office-threads.js): the sidebar (Y) and a thread chat that slides down from the top.
   S.threads=createThreads({root,meKey:()=>office.meKey,live:()=>office.live,post:body=>api('steer',body),toast:(m,bad)=>office.opts.toast?.(m,bad),
@@ -177,7 +181,8 @@ export function closeOffice(){
   s.devops?.dispose(); // first: the DevOps tab gets its board back whatever else happens
   s.presence?.destroy();s.composer?.dispose();s.lookEditor?.close();
   s.es?.close();clearTimeout(s.retry);clearInterval(s.watch);cancelAnimationFrame(s.raf);s.resize?.disconnect();
-  removeEventListener('keydown',onKey,true);removeEventListener('keyup',onKeyUp,true);removeEventListener('blur',clearKeys);
+  removeEventListener('keydown',onKey,true);removeEventListener('keyup',onKeyUp,true);removeEventListener('blur',clearKeys);document.removeEventListener('fullscreenchange',stereoFullscreen);
+  if(document.fullscreenElement===s.root)document.exitFullscreen?.().catch(()=>{});
   // Each part closes on its own (voice first: every call ends, the mic and a shared screen are released), so one
   // that fails cannot leave the office on screen.
   for(const close of [()=>s.travel?.dispose(),()=>s.voice?.dispose(),()=>s.decor?.dispose(),()=>s.meters?.dispose(),()=>s.pointer?.cancelGrab(),()=>s.cardDrag?.dispose(),()=>s.boards?.dispose(),()=>s.interact?.dispose(),()=>s.reactions?.dispose(),()=>s.chief?.dispose(),()=>s.threads?.dispose(),()=>s.npc?.dispose()])
@@ -566,7 +571,8 @@ function initScene(){
     wall:cutaway(mat('#f9fbfa')),hit:new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}),desk:mat('#b98d63'),screenOff:mat('#3b4542'),dark:mat('#1d2421'),white:mat('#ffffff'),plinth:mat('#c9d2cd'),trim:cutaway(mat('#3d4c56')),glass:new THREE.MeshBasicMaterial({color:'#d3ebf3'}),pot:mat('#b5835a'),leaf:mat('#5f9e6e'),shadow:new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.14,depthWrite:false}),
   });
   S.world=new THREE.Group();scene.add(S.world);
-  Object.assign(S,{renderer,scene,camera,ray:new THREE.Raycaster(),clock:new THREE.Clock()});
+  Object.assign(S,{renderer,scene,camera,ray:new THREE.Raycaster(),clock:new THREE.Clock(),stereo:createStereo(THREE,renderer)});
+  const depth=S.root.querySelector('.of-stereo-depth');depth.value=S.stereo.depth;depth.addEventListener('input',()=>S.stereo.setDepth(depth.value));
   // Everyone but people's avatars moves like an NPC: along paths, never snapping (office-npc.js).
   S.npcLayer=new THREE.Group();S.world.add(S.npcLayer);
   S.npc=createNpcs({THREE,layer:S.npcLayer,world:S.world,
@@ -650,6 +656,16 @@ function recenterCamera(){
   if(S.rig?.overview)toggleOverview();
   S.rig?.recenter(S.controller.state.heading);
 }
+// 3D display (office-stereo.js): side-by-side stereo, full screen, with nothing 2D drawn over it (labels and
+// panels would show once across both halves). Leaving full screen leaves it too.
+function toggleStereo(on=!S.stereoOn){
+  if(!S.renderer||on===!!S.stereoOn)return;
+  S.stereoOn=on;S.root.classList.toggle('of-stereo',on);
+  S.root.querySelector('[data-of="stereo"]').setAttribute('aria-pressed',String(on));
+  if(on){closeMenu();closePanel();if(S.devops?.focused())S.devops.unfocus();if(!document.fullscreenElement)S.root.requestFullscreen?.().catch(()=>{})}
+  else if(document.fullscreenElement===S.root)document.exitFullscreen?.().catch(()=>{});
+}
+function stereoFullscreen(){if(S?.stereoOn&&document.fullscreenElement!==S.root)toggleStereo(false)}
 function toggleControls(){
   const el=S.root.querySelector('.of-controls');
   el.hidden=!el.hidden;
@@ -1230,7 +1246,8 @@ function showEmote(key,k){
 // ---------- clicks, menus and the side panel ----------
 function hitAt(e){
   if(!S.camera)return null;const r=S.renderer.domElement.getBoundingClientRect();
-  S.ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),S.camera);
+  const px=S.stereoOn?stereoPointerX(e.clientX-r.left,r.width):e.clientX-r.left;
+  S.ray.setFromCamera(new THREE.Vector2(px/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),S.camera);
   const board=S.replay?.active?null:S.boards?.hit(S.ray),meter=S.replay?.active?null:S.meters?.hit(S.ray),wall=S.replay?.active?null:S.devops?.hit(S.ray);
   for(const h of S.ray.intersectObjects(S.clickables,true)){
     if((board&&board.distance<h.distance)||(meter&&meter.distance<h.distance)||(wall&&wall.distance<h.distance))break;
@@ -1371,7 +1388,7 @@ function onClick(e){
   const dr=e.target.closest('.of-labels [data-door]');if(dr){goDoor(S.doorSpots?.find(x=>x.portal.env===dr.dataset.door)?.portal);return}
   const b=e.target.closest('[data-of]');if(!b)return;
   const key=S.menu.dataset.key;
-  ({close:closeOffice,connect:()=>connectAgents(b),zoomIn:()=>S.rig?.zoomBy(1/1.2),zoomOut:()=>S.rig?.zoomBy(1.2),overview:toggleOverview,controls:toggleControls,closePanel,closeMeter:()=>S.meters?.close(),
+  ({close:closeOffice,connect:()=>connectAgents(b),zoomIn:()=>S.rig?.zoomBy(1/1.2),zoomOut:()=>S.rig?.zoomBy(1.2),overview:toggleOverview,stereo:()=>toggleStereo(),controls:toggleControls,closePanel,closeMeter:()=>S.meters?.close(),
     chief:()=>S.panelFor?.type==='chief'?closePanel():openChief(true),
     look:openLook,goto:()=>S.travel?.toggle(),map:()=>S.travel?.toggleMap(),
     wave(){emote('wave');closeMenu()},
@@ -1520,6 +1537,7 @@ function onKey(e){
   if(overlayOpen()){e.stopPropagation();return}
   // At the DevOps board: its keys are its own (office-devops.js); Esc comes back.
   if(S.devops?.focused()){if(e.key==='Escape'&&S.presence?.closeOverlays()){e.preventDefault();e.stopPropagation();return}S.devops.windowKey(e);return}
+  if(e.key==='Escape'&&S.stereoOn){e.preventDefault();toggleStereo(false);return}
   if(e.key==='Escape'){
     e.preventDefault();e.stopPropagation();
     if(S.composer?.escape(e.target))return;
@@ -1694,7 +1712,7 @@ function frame(dt,t,delta){
   if(!replay)S.boards?.frame(S.labelList);
   S.meters?.frame();
   // The look editor covers the office: nothing to draw under it.
-  if(!S.lookEditor){S.renderer.render(S.scene,S.camera);S.devops?.render();if(!document.hidden)paceFigures(delta)}
+  if(!S.lookEditor){if(S.stereoOn)S.stereo.render(S.scene,S.camera,S.camera.position.distanceTo(chest));else{S.renderer.render(S.scene,S.camera);S.devops?.render()}if(!document.hidden)paceFigures(delta)}
   if(!replay)S.interact?.update();
   S.voice?.frame(dt);
   S.travel?.frame(t);
