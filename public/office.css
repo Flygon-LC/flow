@@ -412,7 +412,6 @@ body.office-open .cm,body.office-open .picker,body.office-open .tip,body.office-
 .of-map-l i{display:inline-block;width:7px;height:7px;margin-right:3px;border-radius:50%;background:#3d6fb6;vertical-align:0}
 .of-map-l i.me{background:#fff;box-shadow:0 0 0 1.5px #1d2725}
 .of-map-l i.w{background:#ffb020}
-/* 3D display (office-stereo.js): only the side-by-side picture, edge to edge. */
+/* Glasses-free 3D (office-display3d.js): only the woven picture, edge to edge. */
 .of.of-stereo>:not(.of-stage),.of.of-stereo .of-stage>:not(.of-canvas){display:none!important}
 .of.of-stereo .of-canvas{cursor:default}
-.of-controls .of-stereo-row input{flex:1}

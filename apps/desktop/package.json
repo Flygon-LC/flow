@@ -1,0 +1,28 @@
+{
+  "name": "flow-desktop",
+  "productName": "Flow",
+  "version": "1.0.0",
+  "description": "Flow for the desktop, with glasses-free 3D for the 3D office on Leia SR displays (Samsung Odyssey 3D).",
+  "main": "main.cjs",
+  "license": "SEE LICENSE IN ../../LICENSE",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "koffi": "^3.5.0"
+  },
+  "devDependencies": {
+    "electron": "^39.2.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.flygonlc.flow",
+    "productName": "Flow",
+    "files": ["*.cjs", "icon.png", "package.json", "THIRD-PARTY-odyssey3d-starter.txt"],
+    "asarUnpack": ["node_modules/koffi/**", "node_modules/@koromix/**"],
+    "win": { "target": "nsis", "icon": "icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "shortcutName": "Flow" }
+  }
+}
