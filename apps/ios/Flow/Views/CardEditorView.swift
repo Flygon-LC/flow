@@ -1,11 +1,17 @@
 import SwiftUI
 
-// Creating a card, or editing one: title, description, project, labels, points, due date, checklist, links.
+// Creating a card, or editing one: title, description (with Write / Preview Markdown toggle),
+// project, labels, points, due date with quick presets, checklist, and links.
 // An edit sends only what changed, with ifUpdated, so a change someone made meanwhile is reported, not lost.
 struct CardEditorView: View {
     enum Mode {
         case create(env: String, column: BoardColumn, project: String?)
         case edit(env: String, card: FlowCard)
+    }
+
+    enum DescriptionTab: String, CaseIterable {
+        case write, preview
+        var title: String { self == .write ? "Write" : "Preview" }
     }
 
     @Environment(AppModel.self) private var model
@@ -16,6 +22,7 @@ struct CardEditorView: View {
     @State private var meta = AppModel.EnvMeta()
     @State private var title = ""
     @State private var text = ""
+    @State private var descriptionTab: DescriptionTab = .write
     @State private var project: String?
     @State private var labels: Set<String> = []
     @State private var points = ""
@@ -53,19 +60,60 @@ struct CardEditorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if let error {
-                        Label(error, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(Theme.danger)
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
+                            .cardSurface(padding: 10)
                     }
+
+                    // Title + Description card with Write / Preview switch (#686)
                     VStack(alignment: .leading, spacing: 0) {
                         TextField("Card title", text: $title, axis: .vertical)
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(Theme.ink)
                             .padding(12)
                         Rectangle().fill(Theme.line).frame(height: 1)
-                        TextField("Add a description (Markdown works)", text: $text, axis: .vertical)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.ink)
-                            .lineLimit(4...14)
+
+                        // Write / Preview bar + Markdown shortcuts
+                        HStack(spacing: 8) {
+                            FlowSegmented(options: DescriptionTab.allCases, selection: $descriptionTab, title: \.title)
+                            Spacer(minLength: 4)
+                            if descriptionTab == .write {
+                                HStack(spacing: 2) {
+                                    mdButton("bold", label: "Bold") { insertMarkdown("**", "**") }
+                                    mdButton("italic", label: "Italic") { insertMarkdown("*", "*") }
+                                    mdButton("chevron.left.forwardslash.chevron.right", label: "Code") { insertMarkdown("`", "`") }
+                                    mdButton("list.bullet", label: "Bullet list") { appendLine("- ") }
+                                    mdButton("checklist", label: "Task item") { appendLine("- [ ] ") }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Theme.bg.opacity(0.6))
+
+                        Rectangle().fill(Theme.line).frame(height: 1)
+
+                        if descriptionTab == .write {
+                            TextField("Add a description (Markdown works)", text: $text, axis: .vertical)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(5...16)
+                                .padding(12)
+                        } else {
+                            Group {
+                                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    Text("Nothing to preview yet.")
+                                        .font(.subheadline)
+                                        .foregroundStyle(Theme.faint)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                } else {
+                                    MarkdownBlockView(text: text, font: .subheadline)
+                                }
+                            }
                             .padding(12)
+                            .frame(minHeight: 112, alignment: .topLeading)
+                        }
                     }
                     .background(Theme.surface, in: .rect(cornerRadius: Theme.panelCorner))
                     .overlay(RoundedRectangle(cornerRadius: Theme.panelCorner).strokeBorder(Theme.line))
@@ -108,19 +156,29 @@ struct CardEditorView: View {
                                 .foregroundStyle(Theme.ink)
                                 .frame(maxWidth: 80)
                         }
-                        FlowRow(icon: "calendar", title: "Due") {
-                            if hasDue {
-                                DatePicker("Due", selection: $due, displayedComponents: .date).labelsHidden()
-                                Button { withAnimation { hasDue = false } } label: {
-                                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.faint)
+                        VStack(spacing: 0) {
+                            FlowRow(icon: "calendar", title: "Due") {
+                                if hasDue {
+                                    DatePicker("Due", selection: $due, displayedComponents: .date).labelsHidden()
+                                    Button { withAnimation { hasDue = false } } label: {
+                                        Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.faint)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Remove the due date")
+                                } else {
+                                    Button("Add a date") { withAnimation { hasDue = true } }
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(Theme.accent)
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Remove the due date")
-                            } else {
-                                Button("Add a date") { withAnimation { hasDue = true } }
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(Theme.accent)
                             }
+                            HStack(spacing: 6) {
+                                quickDueButton("Today", days: 0)
+                                quickDueButton("Tomorrow", days: 1)
+                                quickDueButton("+1 week", days: 7)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 10)
                         }
                     }
 
@@ -147,6 +205,11 @@ struct CardEditorView: View {
                                 .font(.subheadline)
                                 .onSubmit(addItem)
                                 .submitLabel(.done)
+                            if !newItem.trimmingCharacters(in: .whitespaces).isEmpty {
+                                Button("Add", action: addItem)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Theme.accent)
+                            }
                         }
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
@@ -175,13 +238,18 @@ struct CardEditorView: View {
                         }
                         HStack(spacing: 10) {
                             Image(systemName: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 18)
-                            TextField("Paste a link", text: $newLink)
+                            TextField("Paste a link (https://…)", text: $newLink)
                                 .font(.subheadline)
                                 .keyboardType(.URL)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .onSubmit(addLink)
                                 .submitLabel(.done)
+                            if URL(string: newLink.trimmingCharacters(in: .whitespaces))?.scheme?.hasPrefix("http") == true {
+                                Button("Add", action: addLink)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Theme.accent)
+                            }
                         }
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
@@ -209,7 +277,67 @@ struct CardEditorView: View {
                 loaded = true
                 meta = await model.meta(env)
                 fill()
+                #if DEBUG
+                if UserDefaults.standard.bool(forKey: "previewMarkdown") {
+                    descriptionTab = .preview
+                }
+                #endif
             }
+        }
+    }
+
+    private func mdButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.muted)
+                .frame(width: 32, height: 32)
+                .background(Theme.surface, in: .rect(cornerRadius: 3))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.line))
+                .frame(minWidth: 36, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func quickDueButton(_ title: String, days: Int) -> some View {
+        Button {
+            if let d = Calendar.current.date(byAdding: .day, value: days, to: .now) {
+                withAnimation {
+                    due = d
+                    hasDue = true
+                }
+            }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(Theme.bg, in: .rect(cornerRadius: 3))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.line))
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func insertMarkdown(_ prefix: String, _ suffix: String) {
+        if text.isEmpty || text.hasSuffix("\n") || text.hasSuffix(" ") {
+            text += "\(prefix)text\(suffix)"
+        } else {
+            text += " \(prefix)text\(suffix)"
+        }
+    }
+
+    private func appendLine(_ prefix: String) {
+        if text.isEmpty {
+            text = prefix
+        } else if text.hasSuffix("\n") {
+            text += prefix
+        } else {
+            text += "\n\(prefix)"
         }
     }
 
@@ -251,7 +379,6 @@ struct CardEditorView: View {
         return Double(t).map { .some($0) }
     }
 
-    // Only what differs from the card as it was opened.
     private func patch(from card: FlowCard) -> CardPatch {
         var p = CardPatch(ifUpdated: card.updated)
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -280,7 +407,6 @@ struct CardEditorView: View {
             case .create(let env, _, _):
                 var made = try await api.createCard(env: env, NewCard(title: title.trimmingCharacters(in: .whitespacesAndNewlines), column: column.rawValue,
                                                                       project: project, description: text.isEmpty ? nil : text))
-                // Everything else goes on in a second step, so the create stays a plain one.
                 var rest = patch(from: made)
                 rest.title = nil; rest.description = nil; rest.project = nil
                 if !rest.isEmpty { made = try await api.updateCard(env: env, card: made.id, rest) }

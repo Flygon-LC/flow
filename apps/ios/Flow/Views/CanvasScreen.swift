@@ -7,6 +7,7 @@ struct CanvasScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    var showProfile: Bool = true
     @State private var mode: Mode = {
         #if DEBUG
         if UserDefaults.standard.string(forKey: "mapMode") == "timeline" { return .timeline }
@@ -98,15 +99,37 @@ struct CanvasScreen: View {
             MindMapView(nodes: map.nodes, edges: map.edges, selected: $selectedNode, camera: camera) { openNode = $0 }
                 .ignoresSafeArea(edges: [.horizontal, .bottom])
                 .overlay(alignment: .bottomTrailing) {
-                    Button { camera.overview = true; camera.fitRequest += 1 } label: {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.ink)
-                            .frame(width: 44, height: 44)
-                            .background(.regularMaterial, in: .circle)
-                            .overlay(Circle().strokeBorder(Theme.line))
+                    VStack(spacing: 0) {
+                        Button { camera.stepZoom(1.35) } label: {
+                            Image(systemName: "plus").font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Zoom in")
+                        Rectangle().fill(Theme.line).frame(width: 26, height: 1)
+                        Button { camera.stepZoom(1 / 1.35) } label: {
+                            Image(systemName: "minus").font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Zoom out")
+                        Rectangle().fill(Theme.line).frame(width: 26, height: 1)
+                        Button { camera.overview = true; camera.fitRequest += 1 } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Fit the whole map")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Fit the whole map")
+                    .background(.regularMaterial, in: .rect(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
+                    .shadow(color: .black.opacity(0.1), radius: 6, y: 2)
                     .padding()
                 }
         }
@@ -126,7 +149,9 @@ struct CanvasScreen: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) { ProfileButton() }
+        if showProfile {
+            ToolbarItem(placement: .topBarLeading) { ProfileButton() }
+        }
         if landscapePhone {
             ToolbarItem(placement: .principal) {
                 modeSwitcher

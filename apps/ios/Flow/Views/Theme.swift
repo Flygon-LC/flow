@@ -23,6 +23,8 @@ enum Theme {
     static let green = Color(hex: "#7cb980")!                 // --flygon-green: selection, active marks
     static let accent = dyn(0x324b34, 0xb7d9ae)               // --accent: text and icons
     static let accentWash = dyn(0xeef7e6, 0x23331f)           // --accent-2 / tint
+    static let tabSelected = dyn(0x286a34, 0x9fd9a3)          // clear selected tab tint in both light & dark
+    static let tabUnselected = dyn(0x7c8884, 0x7e8790)        // muted unselected tab tint
     static let light = Color(hex: "#d1ecb0")!                 // --flygon-light
     static let brick = Color(hex: "#a8524c")!                 // --primary: the call to action
     static let person = dyn(0x3d6fb6, 0x7fa8e0)               // person cards' icon
@@ -88,7 +90,7 @@ struct FlowButtonStyle: ButtonStyle {
         configuration.label
             .font((large ? Font.body : .subheadline).weight(.semibold))
             .padding(.horizontal, large ? 16 : 12)
-            .frame(minHeight: large ? 48 : 36)
+            .frame(minHeight: large ? 48 : 42)
             .frame(maxWidth: large ? .infinity : nil)
             .foregroundStyle(foreground)
             .background(background(configuration.isPressed), in: .rect(cornerRadius: Theme.corner))
@@ -272,7 +274,7 @@ struct AvatarStack: View {
     var size: CGFloat = 20
 
     var body: some View {
-        HStack(spacing: -size * 0.3) {
+        HStack(spacing: -size * 0.16) {
             ForEach(people.prefix(3)) { Avatar(name: $0.name, image: $0.image, size: size) }
             if people.count > 3 {
                 Text("+\(people.count - 3)")

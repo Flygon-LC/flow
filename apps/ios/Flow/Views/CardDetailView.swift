@@ -13,6 +13,8 @@ struct CardDetailView: View {
     @State private var ticked = 0
     @State private var moved = 0
     @State private var moving = false
+    @State private var quickCheckItem = ""
+    @State private var addingCheckItem = false
 
     init(ref: CardRef, initial: FlowCard? = nil, onChange: @escaping (FlowCard) -> Void = { _ in }) {
         self.ref = ref
@@ -31,8 +33,9 @@ struct CardDetailView: View {
             }
         }
         .background(Theme.bg)
-        .navigationTitle("")
+        .navigationTitle(card?.numberText ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             if let card {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -44,6 +47,7 @@ struct CardDetailView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel("Card actions")
                     Button("Edit") { editing = true }
                 }
             }
@@ -58,11 +62,12 @@ struct CardDetailView: View {
                 .buttonStyle(.flow(.primary, large: true))
                 .disabled(moving)
                 .padding(.horizontal)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
                 .background(Theme.bg.opacity(0.96))
+                .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
             }
         }
         .sheet(isPresented: $editing) {
@@ -75,7 +80,6 @@ struct CardDetailView: View {
             mover.onMoved = { updated($0); moved += 1 }
             await refresh()
             #if DEBUG
-            // UI testing: `-editCard YES` opens the editor on the card that opened.
             if UserDefaults.standard.bool(forKey: "editCard"), card != nil { editing = true }
             #endif
         }
@@ -95,18 +99,14 @@ struct CardDetailView: View {
                 facts(card)
                 if let text = card.description, !text.isEmpty {
                     section("Description") {
-                        Text(markdown(text))
-                            .font(.callout)
-                            .foregroundStyle(Theme.ink)
-                            .textSelection(.enabled)
-                            .tint(Theme.accent)
+                        MarkdownBlockView(text: text)
                     }
                 }
-                if let items = card.checklist, !items.isEmpty { checklist(items) }
+                checklist(card.checklist ?? [])
                 if let links = card.links, !links.isEmpty { linksSection(links) }
             }
             .padding()
-            .padding(.bottom, 12)
+            .padding(.bottom, 16)
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
         }
@@ -115,7 +115,19 @@ struct CardDetailView: View {
     private func header(_ card: FlowCard) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                ColumnPill(column: card.column)
+                Menu {
+                    ForEach(BoardColumn.allCases.filter { $0.rawValue != card.column }) { col in
+                        Button(col.title, systemImage: col.systemImage) { move(card, col) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        ColumnPill(column: card.column)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                .accessibilityLabel("Change column")
                 Text(card.numberText).font(.caption.monospacedDigit()).foregroundStyle(Theme.faint)
                 if let snoozed = card.snoozedUntil, let d = ISO8601DateFormatter().date(from: snoozed), d > .now {
                     Tag(text: "Snoozed", color: Theme.muted, icon: "moon.zzz")
@@ -156,7 +168,6 @@ struct CardDetailView: View {
             if let due = card.due, !due.isEmpty {
                 factRow { icon("calendar") } label: { Text("Due").foregroundStyle(Theme.ink) } value: {
                     HStack(spacing: 6) {
-                        // "Tomorrow · Dec 1": the relative words only when they say more than the date.
                         if let info = DueLabel.describe(due), (-1...6).contains(info.days) || info.days < -1 {
                             DueLabel(due: due, done: card.column == "done")
                             Text("·").foregroundStyle(Theme.faint)
@@ -179,8 +190,8 @@ struct CardDetailView: View {
             }
         }
         .padding(.horizontal, 12)
-        .background(Theme.surface, in: .rect(cornerRadius: Theme.corner))
-        .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.line))
+        .background(Theme.surface, in: .rect(cornerRadius: Theme.panelCorner))
+        .overlay(RoundedRectangle(cornerRadius: Theme.panelCorner).strokeBorder(Theme.line))
     }
 
     private func factRow<I: View, L: View, V: View>(@ViewBuilder icon: () -> I, @ViewBuilder label: () -> L, @ViewBuilder value: () -> V) -> some View {
@@ -190,7 +201,7 @@ struct CardDetailView: View {
             Spacer()
             value().font(.subheadline)
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 10)
     }
 
     private func icon(_ name: String, _ color: Color = Theme.muted) -> some View {
@@ -211,31 +222,56 @@ struct CardDetailView: View {
         }
     }
 
+    @ViewBuilder
     private func checklist(_ items: [FlowCard.ChecklistItem]) -> some View {
-        let done = items.filter(\.done).count
-        return section("Checklist", trailing: "\(done) of \(items.count)") {
-            VStack(alignment: .leading, spacing: 12) {
-                ProgressView(value: Double(done), total: Double(max(items.count, 1)))
-                    .tint(Theme.green)
-                ForEach(items) { item in
-                    Button {
-                        Task { await toggle(item) }
-                    } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Image(systemName: item.done ? "checkmark.square.fill" : "square")
-                                .foregroundStyle(item.done ? Theme.accent : Theme.faint)
-                                .font(.body)
-                                .contentTransition(.symbolEffect(.replace))
-                            Text(item.text)
-                                .font(.subheadline)
-                                .strikethrough(item.done, color: Theme.faint)
-                                .foregroundStyle(item.done ? Theme.muted : Theme.ink)
-                                .multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(.rect)
+        if !items.isEmpty || addingCheckItem {
+            let done = items.filter(\.done).count
+            section("Checklist", trailing: items.isEmpty ? nil : "\(done) of \(items.count)") {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !items.isEmpty {
+                        ProgressView(value: Double(done), total: Double(max(items.count, 1)))
+                            .tint(Theme.green)
                     }
-                    .buttonStyle(.plain)
+                    ForEach(items) { item in
+                        Button {
+                            Task { await toggle(item) }
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                FlowCheckbox(done: item.done)
+                                    .offset(y: 2)
+                                Text(item.text)
+                                    .font(.subheadline)
+                                    .strikethrough(item.done, color: Theme.faint)
+                                    .foregroundStyle(item.done ? Theme.muted : Theme.ink)
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 32, alignment: .leading)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if !items.isEmpty {
+                        Rectangle().fill(Theme.line).frame(height: 1)
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "plus")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 18)
+                        TextField("Add checklist item…", text: $quickCheckItem)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.ink)
+                            .submitLabel(.done)
+                            .onSubmit { Task { await addChecklistItem() } }
+                        if !quickCheckItem.trimmingCharacters(in: .whitespaces).isEmpty {
+                            Button("Add") { Task { await addChecklistItem() } }
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.accent)
+                        }
+                    }
+                    .frame(minHeight: 32)
                 }
             }
         }
@@ -263,10 +299,6 @@ struct CardDetailView: View {
         }
     }
 
-    private func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
-    }
-
     private func webURL(_ card: FlowCard) -> URL? {
         guard let n = card.number else { return nil }
         return URL(string: "/#devops/card/\(n)", relativeTo: model.server)?.absoluteURL
@@ -289,16 +321,20 @@ struct CardDetailView: View {
 
     private func refresh() async {
         guard let api = model.api else { return }
-        meta = await model.meta(ref.env)
+        async let fetchedMeta = model.meta(ref.env)
+        async let fetchedCard = api.card(env: ref.env, card: ref.id)
         do {
-            updated(try await api.card(env: ref.env, card: ref.id))
+            let loadedCard = try await fetchedCard
+            updated(loadedCard)
+            meta = await fetchedMeta
         } catch {
+            meta = await fetchedMeta
             model.handle(error)
             if card == nil || (error as? FlowError)?.status == 404 { self.error = error.localizedDescription }
         }
     }
 
-    // Ticks one item at once (optimistically), sending the whole list with ifUpdated.
+    // Ticks one item at once, sending the whole list with ifUpdated.
     private func toggle(_ item: FlowCard.ChecklistItem) async {
         guard let api = model.api, let card else { return }
         ticked += 1
@@ -310,6 +346,21 @@ struct CardDetailView: View {
             await refresh()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    private func addChecklistItem() async {
+        let trimmed = quickCheckItem.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let api = model.api, let card else { return }
+        var list = (card.checklist ?? []).map { CardPatch.ChecklistEdit(id: $0.id, text: $0.text, done: $0.done) }
+        list.append(.init(id: nil, text: trimmed, done: false))
+        quickCheckItem = ""
+        ticked += 1
+        do {
+            updated(try await api.updateCard(env: ref.env, card: card.id, CardPatch(checklist: list, ifUpdated: card.updated)))
+        } catch {
+            self.error = error.localizedDescription
+            await refresh()
         }
     }
 }

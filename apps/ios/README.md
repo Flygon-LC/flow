@@ -1,8 +1,10 @@
 # Flow for iPhone and iPad
 
-A SwiftUI app for Flow. The inbox, the DevOps board, cards (create and edit), notifications and widgets are
-native. The mind map, timeline, AgentFlow and the 3D office are the web app in a `WKWebView`, already signed
-in. What it does and the server routes it uses: [docs/ios-app.md](../../docs/ios-app.md).
+A SwiftUI app for Flow. The inbox, the DevOps board, cards (create and edit with live Markdown preview),
+mind map, timeline, live agent desks, notifications and widgets are native. Flow's live virtual worlds
+(**2D Isometric Office** and **3D Superyacht**) run interactively inside the Agents tab via a shared
+signed-in `WKWebView` with a native floating mobile HUD and direct agent deep-links. What it does and
+the server routes it uses: [docs/ios-app.md](../../docs/ios-app.md).
 
 Requirements: Xcode 26 or newer. The app targets iOS 18 and runs on both iPhone and iPad.
 
@@ -43,7 +45,7 @@ Signing out revokes the key, ends the web session and clears the website data.
 | `Flow/App` | The app entry point and `AppModel` (server, credential, environments, routing) |
 | `Flow/Services` | `FlowAPI` (REST v1 and `/api/app`), `WebBridge`, `AuthService`, `Keychain`, `Push` |
 | `Flow/Model` | API models, `BoardStore`, `InboxStore` (also writes the widget snapshot, and runs the background refresh) |
-| `Flow/Views` | Inbox, board, card detail and editor, the web canvas, settings |
+| `Flow/Views` | Inbox, board, card detail and editor (Markdown preview), native mind map & timeline, live agents, virtual worlds (`OfficeWorldView`), iPad sidebar, settings |
 | `FlowWidgets` | The WidgetKit extension: "Waiting on you" (home and lock screen) and "Doing" |
 | `Shared` | Code both targets build: the widget snapshot in the App Group `group.com.flygonlc.flow` |
 | `Config` | xcconfigs, Info.plists and entitlements (push, App Group) |

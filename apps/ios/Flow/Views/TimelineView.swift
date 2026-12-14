@@ -203,6 +203,24 @@ struct TimelineRoadmap: View {
                 }
             }
             .onAppear { proxy.scrollTo("today", anchor: UnitPoint(x: 0.25, y: 0)) }
+            .overlay(alignment: .bottomTrailing) {
+                Button {
+                    withAnimation(.snappy) { proxy.scrollTo("today", anchor: UnitPoint(x: 0.25, y: 0)) }
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle().fill(Theme.brick).frame(width: 6, height: 6)
+                        Text("Today").font(.caption.weight(.semibold)).foregroundStyle(Theme.ink)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.line))
+                    .shadow(color: .black.opacity(0.1), radius: 6, y: 2)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Jump to today")
+                .padding()
+            }
         }
         }
     }

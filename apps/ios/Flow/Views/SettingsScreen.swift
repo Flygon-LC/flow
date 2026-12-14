@@ -21,15 +21,21 @@ struct SettingsScreen: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    // Account header
                     HStack(spacing: 14) {
                         Avatar(name: model.credential?.displayName ?? "Flow", size: 48, ring: false)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(model.credential?.name ?? model.credential?.email ?? "Signed in with a key").font(.headline).foregroundStyle(Theme.ink)
+                            Text(model.credential?.name ?? model.credential?.email ?? "Signed in with a key")
+                                .font(.headline)
+                                .foregroundStyle(Theme.ink)
                             if model.credential?.name != nil, let email = model.credential?.email {
                                 Text(email).font(.subheadline).foregroundStyle(Theme.muted)
                             }
-                            if model.server != AppModel.defaultServer {
-                                Text(model.server.host(percentEncoded: false) ?? model.server.absoluteString).font(.caption).foregroundStyle(Theme.faint)
+                            HStack(spacing: 5) {
+                                Circle().fill(Theme.green).frame(width: 6, height: 6)
+                                Text(model.server.host(percentEncoded: false) ?? model.server.absoluteString)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.faint)
                             }
                         }
                         Spacer()
@@ -38,39 +44,61 @@ struct SettingsScreen: View {
                     .background(Theme.surface, in: .rect(cornerRadius: Theme.panelCorner))
                     .overlay(RoundedRectangle(cornerRadius: Theme.panelCorner).strokeBorder(Theme.line))
 
-                    if InboxStore.shared.pushEnabledOnServer != false {
-                    FlowGroup(title: "Notifications", footer: notificationFooter) {
-                        switch status {
-                        case .authorized, .provisional, .ephemeral:
-                            FlowRow(icon: "hand.raised", title: "Agents waiting on you") {
-                                Toggle("", isOn: $agentsOn).labelsHidden().tint(Theme.green)
-                                    .onChange(of: agentsOn) { push.agentsOn = agentsOn }
-                            }
-                            FlowRow(icon: "rectangle.split.3x1", title: "Cards assigned or moved") {
-                                Toggle("", isOn: $cardsOn).labelsHidden().tint(Theme.green)
-                                    .onChange(of: cardsOn) { push.cardsOn = cardsOn }
-                            }
-                        case .denied:
-                            Button {
-                                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
-                            } label: {
-                                FlowRow(icon: "bell.slash", title: "Turn on in iOS Settings") {
-                                    Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
+                    // Appearance & Virtual Worlds preferences
+                    FlowGroup(title: "Preferences", footer: "Flygon Night uses Flow's low-glare dark palette. Default Agents view sets where the Agents tab opens.") {
+                        FlowRow(icon: "circle.lefthalf.filled", title: "Appearance") {
+                            FlowSegmented(
+                                options: AppAppearance.allCases,
+                                selection: Binding(get: { model.appearance }, set: { model.appearance = $0 }),
+                                title: \.title
+                            )
+                        }
+                        FlowRow(icon: "building.2", title: "Default Agents view") {
+                            ValueMenu(value: model.defaultAgentsMode.title) {
+                                Picker("Default Agents view", selection: Binding(get: { model.defaultAgentsMode }, set: {
+                                    model.defaultAgentsMode = $0
+                                    model.agentsMode = $0
+                                })) {
+                                    Label("Desks (Native)", systemImage: "rectangle.grid.2x2").tag(AgentsViewMode.desks)
+                                    Label("Isometric Office", systemImage: "building.2").tag(AgentsViewMode.office)
+                                    Label("3D Yacht", systemImage: "ferry").tag(AgentsViewMode.yacht)
                                 }
                             }
-                            .buttonStyle(.plain)
-                        default:
-                            Button {
-                                Task { await push.enable(); status = await push.authorization() }
-                            } label: {
-                                FlowRow(icon: "bell.badge", title: "Turn on notifications", tint: Theme.accent) {
-                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
-                                }
-                            }
-                            .buttonStyle(.plain)
                         }
                     }
 
+                    if InboxStore.shared.pushEnabledOnServer != false {
+                        FlowGroup(title: "Notifications", footer: notificationFooter) {
+                            switch status {
+                            case .authorized, .provisional, .ephemeral:
+                                FlowRow(icon: "hand.raised", title: "Agents waiting on you") {
+                                    Toggle("", isOn: $agentsOn).labelsHidden().tint(Theme.green)
+                                        .onChange(of: agentsOn) { push.agentsOn = agentsOn }
+                                }
+                                FlowRow(icon: "rectangle.split.3x1", title: "Cards assigned or moved") {
+                                    Toggle("", isOn: $cardsOn).labelsHidden().tint(Theme.green)
+                                        .onChange(of: cardsOn) { push.cardsOn = cardsOn }
+                                }
+                            case .denied:
+                                Button {
+                                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+                                } label: {
+                                    FlowRow(icon: "bell.slash", title: "Turn on in iOS Settings") {
+                                        Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            default:
+                                Button {
+                                    Task { await push.enable(); status = await push.authorization() }
+                                } label: {
+                                    FlowRow(icon: "bell.badge", title: "Turn on notifications", tint: Theme.accent) {
+                                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
 
                     FlowGroup(title: "This device", footer: "This device has its own key, listed in Flow under Settings › Connect, where you can revoke it.") {
@@ -81,11 +109,26 @@ struct SettingsScreen: View {
                         }
                         .buttonStyle(.plain)
                         if let prefix = model.credential?.prefix {
-                            FlowRow(icon: "checkmark.shield", title: "Signed in") {
-                                Text("Connected").font(.subheadline).foregroundStyle(Theme.muted)
+                            FlowRow(icon: "checkmark.shield", title: "Device key") {
+                                Text("Connected").font(.subheadline).foregroundStyle(Theme.accent)
                             }
                             .contextMenu { Button("Copy key prefix", systemImage: "doc.on.doc") { UIPasteboard.general.string = prefix } }
                         }
+                    }
+
+                    FlowGroup(title: "About & Support") {
+                        Link(destination: URL(string: "https://github.com/aribradshaw/flow")!) {
+                            FlowRow(icon: "book", title: "Documentation & open source") {
+                                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        Link(destination: URL(string: "https://flow.flygonlc.com/privacy")!) {
+                            FlowRow(icon: "hand.raised.square", title: "Privacy policy") {
+                                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
+                            }
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     Button(role: .destructive) {

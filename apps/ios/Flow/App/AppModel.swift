@@ -1,5 +1,53 @@
 import Foundation
 import Observation
+import SwiftUI
+
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Night"
+        }
+    }
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+enum AgentsViewMode: String, CaseIterable, Identifiable {
+    case desks, office, yacht
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .desks: "Desks"
+        case .office: "Office"
+        case .yacht: "Yacht"
+        }
+    }
+    var systemImage: String {
+        switch self {
+        case .desks: "rectangle.grid.2x2"
+        case .office: "building.2"
+        case .yacht: "ferry"
+        }
+    }
+    var virtualWorld: VirtualWorldKind? {
+        switch self {
+        case .desks: nil
+        case .office: .classic
+        case .yacht: .yacht
+        }
+    }
+}
 
 // App-wide state: the server, the app's credential, and the environment being shown.
 @MainActor
@@ -15,10 +63,28 @@ final class AppModel {
     private(set) var envs: [FlowEnv] = []
     private(set) var envsLoaded = false
     var envID: String? {
-        didSet { UserDefaults.standard.set(envID, forKey: "env") }
+        didSet {
+            UserDefaults.standard.set(envID, forKey: "env")
+            if oldValue != envID { selectedProjectFilter = nil }
+        }
     }
 
     var env: FlowEnv? { envs.first { $0.id == envID } }
+    // Shared project filter (driven by iPad sidebar or Board toolbar).
+    var selectedProjectFilter: String?
+    // Active mode inside Agents (Desks / Isometric Office / 3D Yacht), plus optional agent focus.
+    var agentsMode: AgentsViewMode = .desks
+    var focusAgentInWorld: String?
+    var worldFullScreen = false
+
+    // Persisted preferences.
+    var appearance: AppAppearance {
+        didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
+    }
+    var defaultAgentsMode: AgentsViewMode {
+        didSet { UserDefaults.standard.set(defaultAgentsMode.rawValue, forKey: "defaultAgentsMode") }
+    }
+
     // A notification or widget tap waiting to be shown (MainView takes it).
     var route: AppRoute?
     var showingSettings = false
@@ -34,6 +100,18 @@ final class AppModel {
         credential = stored
         server = stored?.server ?? saved ?? Self.defaultServer
         envID = UserDefaults.standard.string(forKey: "env")
+        appearance = AppAppearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system
+        let defaultMode = AgentsViewMode(rawValue: UserDefaults.standard.string(forKey: "defaultAgentsMode") ?? "") ?? .desks
+        defaultAgentsMode = defaultMode
+        #if DEBUG
+        if let arg = UserDefaults.standard.string(forKey: "agentsMode"), let m = AgentsViewMode(rawValue: arg) {
+            agentsMode = m
+        } else {
+            agentsMode = defaultMode
+        }
+        #else
+        agentsMode = defaultMode
+        #endif
     }
 
     func signedIn(_ credential: Credential) {

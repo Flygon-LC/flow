@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The welcome screen: Flow's mark, one obvious way in (OneProfileID), email as the alternative, and the
-// server tucked away for people who host their own Flow.
+// server tucked away for people who host their own Flow. Every sheet uses FlowGroup/FlowRow (no stock Form).
 struct SignInView: View {
     @Environment(AppModel.self) private var model
 
@@ -22,7 +22,7 @@ struct SignInView: View {
                 Text("Flygon Flow")
                     .font(.title.weight(.semibold))
                     .foregroundStyle(Theme.ink)
-                Text("Your board, your agents and everything\nwaiting on you, in your pocket.")
+                Text("Your board, your agents, and your virtual worlds,\nready in your pocket.")
                     .font(.callout)
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
@@ -37,7 +37,9 @@ struct SignInView: View {
                         .foregroundStyle(Theme.danger)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
-                        .padding(.bottom, 4)
+                        .padding(10)
+                        .background(Theme.surface, in: .rect(cornerRadius: Theme.corner))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.danger.opacity(0.4)))
                         .transition(.opacity)
                 }
                 primary
@@ -53,18 +55,21 @@ struct SignInView: View {
                 Button {
                     showServer = true
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(checking ? Theme.warn : session == nil ? Theme.danger : Theme.green)
+                            .frame(width: 6, height: 6)
                         Text(serverLabel).foregroundStyle(Theme.muted)
                         Text("Change").fontWeight(.semibold).foregroundStyle(Theme.accent)
                     }
                     .font(.footnote)
+                    .frame(minHeight: 36)
                 }
-                .padding(.top, 6)
+                .padding(.top, 4)
                 Text("Signing in gives this device its own key. You can revoke it on the web under Settings › Connect.")
                     .font(.caption2)
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
-                    .padding(.top, 2)
             }
             .frame(maxWidth: 420)
             .padding(.horizontal, 24)
@@ -95,7 +100,6 @@ struct SignInView: View {
             if serverText.isEmpty { serverText = Self.display(model.server) }
             await check()
             #if DEBUG
-            // UI testing: `-autoSignIn YES` continues as an already signed-in (or local-mode) user.
             if UserDefaults.standard.bool(forKey: "autoSignIn"), let user = session?.user { await finish(user) }
             #endif
         }
@@ -116,9 +120,13 @@ struct SignInView: View {
                 else { showEmail = true }
             }
         } label: {
-            ZStack {
-                Text(label).opacity(busy || checking ? 0 : 1)
-                if busy || checking { ProgressView().tint(.white) }
+            HStack(spacing: 8) {
+                if busy || checking {
+                    ProgressView().tint(.white)
+                    Text(checking ? "Connecting…" : "Signing in…")
+                } else {
+                    Text(label)
+                }
             }
         }
         .buttonStyle(.flow(.primary, large: true))
@@ -127,7 +135,7 @@ struct SignInView: View {
 
     private var serverLabel: String {
         if checking { return "Connecting to \(serverText)…" }
-        if session == nil { return "Can't reach \(serverText)." }
+        if session == nil { return "Can't reach \(serverText)" }
         return serverText == Self.display(AppModel.defaultServer) ? "Flygon Flow" : serverText
     }
 
@@ -154,7 +162,6 @@ struct SignInView: View {
         await run { _ in user }
     }
 
-    // Runs one sign-in step; a user it returns gets this device's key.
     private func run(_ step: (AuthService) async throws -> SessionUser?) async {
         guard let auth else { return }
         withAnimation { error = nil }
@@ -170,7 +177,7 @@ struct SignInView: View {
     }
 }
 
-// Email, password and (when asked) the authenticator code.
+// Email, password and (when asked) the authenticator code — styled with FlowGroup/FlowRow.
 private struct EmailSignIn: View {
     @Environment(\.dismiss) private var dismiss
     let auth: AuthService
@@ -189,51 +196,77 @@ private struct EmailSignIn: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                if needsCode {
-                    Section {
-                        TextField("123456", text: $code)
-                            .textContentType(.oneTimeCode)
-                            .keyboardType(.numberPad)
-                            .font(.title2.monospacedDigit())
-                            .focused($focus, equals: .code)
-                        Toggle("Trust this device", isOn: $trustDevice)
-                    } header: {
-                        Text("Authenticator code")
-                    } footer: {
-                        Text("Enter the code from your authenticator app, or a recovery code.")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
+                            .cardSurface(padding: 10)
                     }
-                } else {
-                    Section {
-                        TextField("Email", text: $email)
-                            .textContentType(.username)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .focused($focus, equals: .email)
-                            .submitLabel(.next)
-                            .onSubmit { focus = .password }
-                        SecureField("Password", text: $password)
-                            .textContentType(.password)
-                            .focused($focus, equals: .password)
-                            .submitLabel(.go)
-                            .onSubmit { Task { await submit() } }
+
+                    if needsCode {
+                        FlowGroup(title: "Authenticator code", footer: "Enter the code from your authenticator app, or a recovery code.") {
+                            TextField("123456", text: $code)
+                                .textContentType(.oneTimeCode)
+                                .keyboardType(.numberPad)
+                                .font(.title3.monospacedDigit())
+                                .foregroundStyle(Theme.ink)
+                                .focused($focus, equals: .code)
+                                .padding(.horizontal, 12)
+                                .frame(minHeight: 48)
+                            FlowRow(icon: "checkmark.shield", title: "Trust this device") {
+                                Toggle("", isOn: $trustDevice).labelsHidden().tint(Theme.green)
+                            }
+                        }
+                    } else {
+                        FlowGroup(title: "Account") {
+                            FlowRow(icon: "envelope", title: "Email") {
+                                TextField("you@example.com", text: $email)
+                                    .textContentType(.username)
+                                    .keyboardType(.emailAddress)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .multilineTextAlignment(.trailing)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.ink)
+                                    .focused($focus, equals: .email)
+                                    .submitLabel(.next)
+                                    .onSubmit { focus = .password }
+                            }
+                            FlowRow(icon: "lock", title: "Password") {
+                                SecureField("Required", text: $password)
+                                    .textContentType(.password)
+                                    .multilineTextAlignment(.trailing)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.ink)
+                                    .focused($focus, equals: .password)
+                                    .submitLabel(.go)
+                                    .onSubmit { Task { await submit() } }
+                            }
+                        }
                     }
+
+                    Button {
+                        Task { await submit() }
+                    } label: {
+                        ZStack {
+                            Text(needsCode ? "Verify" : "Sign in").opacity(busy ? 0 : 1)
+                            if busy { ProgressView().tint(.white) }
+                        }
+                    }
+                    .buttonStyle(.flow(.primary, large: true))
+                    .disabled(busy || (needsCode ? code.count < 4 : email.isEmpty || password.isEmpty))
                 }
-                if let error {
-                    Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.footnote) }
-                }
+                .padding()
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
+            .background(Theme.bg)
             .navigationTitle(needsCode ? "Two-factor" : "Sign in with email")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if busy { ProgressView() } else {
-                        Button(needsCode ? "Verify" : "Sign in") { Task { await submit() } }
-                            .disabled(needsCode ? code.count < 4 : email.isEmpty || password.isEmpty)
-                    }
-                }
             }
             .onAppear { focus = .email }
         }
@@ -260,7 +293,7 @@ private struct EmailSignIn: View {
     }
 }
 
-// Another Flow server, or (for testing) an API key.
+// Another Flow server, or (for testing) an API key — styled with FlowGroup/FlowRow.
 private struct ServerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var model
@@ -271,35 +304,52 @@ private struct ServerSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("flow.flygonlc.com", text: $draft)
-                        .textContentType(.URL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Use Flygon Flow") { draft = "flow.flygonlc.com" }
-                } header: {
-                    Text("Server")
-                } footer: {
-                    Text("Only change this if you run your own Flow.")
-                }
-                Section {
-                    SecureField("flow_live_…", text: $pastedKey)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Use this key") {
-                        guard let server = normalizedServer(draft) else { return }
-                        model.signedIn(Credential(server: server, key: pastedKey.trimmingCharacters(in: .whitespaces), keyId: nil, email: nil, prefix: String(pastedKey.prefix(18))))
-                        dismiss()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    FlowGroup(title: "Server", footer: "Only change this if you run your own Flow.") {
+                        FlowRow(icon: "globe", title: "Address") {
+                            TextField("flow.flygonlc.com", text: $draft)
+                                .textContentType(.URL)
+                                .keyboardType(.URL)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .multilineTextAlignment(.trailing)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.ink)
+                        }
+                        Button {
+                            draft = "flow.flygonlc.com"
+                        } label: {
+                            FlowRow(icon: "arrow.uturn.backward", title: "Use Flygon Flow", tint: Theme.accent)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .disabled(!pastedKey.hasPrefix("flow_"))
-                } header: {
-                    Text("API key (for testing)")
-                } footer: {
-                    Text("Notifications, the inbox and the map need a normal sign-in.")
+
+                    FlowGroup(title: "API key (for testing)", footer: "Notifications, the inbox, and the virtual worlds need a normal sign-in.") {
+                        FlowRow(icon: "key", title: "Key") {
+                            SecureField("flow_live_…", text: $pastedKey)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .multilineTextAlignment(.trailing)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.ink)
+                        }
+                        Button {
+                            guard let server = normalizedServer(draft) else { return }
+                            model.signedIn(Credential(server: server, key: pastedKey.trimmingCharacters(in: .whitespaces), keyId: nil, email: nil, prefix: String(pastedKey.prefix(18))))
+                            dismiss()
+                        } label: {
+                            FlowRow(icon: "checkmark.circle", title: "Use this key", tint: pastedKey.hasPrefix("flow_") ? Theme.accent : Theme.faint)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!pastedKey.hasPrefix("flow_"))
+                    }
                 }
+                .padding()
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
+            .background(Theme.bg)
             .navigationTitle("Server")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

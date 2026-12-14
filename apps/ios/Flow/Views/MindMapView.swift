@@ -50,9 +50,18 @@ final class MapCamera {
     var focus: CGRect?
     var focusRequest = 0
 
+    // Zoom in/out step requests from floating controls.
+    var zoomDelta: CGFloat = 1
+    var zoomStepRequest = 0
+
     func show(_ rect: CGRect) {
         focus = rect
         focusRequest += 1
+    }
+
+    func stepZoom(_ factor: CGFloat) {
+        zoomDelta = factor
+        zoomStepRequest += 1
     }
 }
 
@@ -325,6 +334,14 @@ private struct ZoomScroller: UIViewRepresentable {
             let local = rect.offsetBy(dx: -origin.x, dy: -origin.y)
             DispatchQueue.main.async { c.focus(sv, on: local) }
         }
+        if c.zoomStepped != camera.zoomStepRequest {
+            c.zoomStepped = camera.zoomStepRequest
+            let factor = camera.zoomDelta
+            DispatchQueue.main.async {
+                let target = min(sv.maximumZoomScale, max(sv.minimumZoomScale, sv.zoomScale * factor))
+                sv.setZoomScale(target, animated: true)
+            }
+        }
     }
 
     @MainActor
@@ -333,6 +350,7 @@ private struct ZoomScroller: UIViewRepresentable {
         weak var content: UIView?
         var fitted = -1
         var focused = 0
+        var zoomStepped = 0
         var needsFit = true
 
         // Zooms so the rect fills the screen (readable: at least 0.55), centered.

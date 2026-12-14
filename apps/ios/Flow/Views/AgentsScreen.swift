@@ -1,10 +1,9 @@
 import SwiftUI
 import WidgetKit
 
-// Your agents, live: what the 3D office shows, made for a phone and a tablet. Each agent is a desk with
-// its mascot and a status ring (turning while it works, pulsing while it waits on you), what it is doing
-// this moment (its latest reasoning or tool step) and its subagents. Waiting agents can be answered right
-// on the desk; a desk opens to its live steps, recent conversation, Message and Stop.
+// Your agents, live — hybrid native Desks plus Flow's interactive virtual worlds (2D Isometric Office
+// and 3D Superyacht). Each desk shows its mascot, live status ring, latest step, subagents, inline
+// approvals, and a one-tap "Visit in World" jump straight into the Office or Yacht.
 
 @MainActor
 @Observable
@@ -63,56 +62,51 @@ struct AgentsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var store = AgentsStore.shared
+    @State private var worldController = OfficeWebController()
     @State private var open: LiveAgent?
     @State private var replyTo: LiveAgent?
-    @State private var reply = ""
     @State private var answered = 0
+    @State private var showProfile: Bool
+
+    init(showProfile: Bool = true) {
+        _showProfile = State(initialValue: showProfile)
+    }
+
+    private var modeBinding: Binding<AgentsViewMode> {
+        Binding(get: { model.agentsMode }, set: { model.agentsMode = $0 })
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if store.loaded && store.agents.isEmpty {
-                        empty
-                    } else {
-                        summary
-                        if let error = store.error {
-                            Label(error, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(Theme.danger)
+            Group {
+                if let world = model.agentsMode.virtualWorld {
+                    OfficeWorldView(
+                        controller: worldController,
+                        world: world,
+                        focusAgentID: model.focusAgentInWorld,
+                        waitingCount: store.waiting,
+                        isFullScreen: false,
+                        onToggleFullScreen: { model.worldFullScreen = true },
+                        onOpenWaiting: { withAnimation(.snappy) { model.agentsMode = .desks } },
+                        onSwitchWorld: { next in
+                            model.agentsMode = next == .yacht ? .yacht : .office
                         }
-                        ForEach(store.machines, id: \.name) { machine in
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "laptopcomputer").font(.caption)
-                                    Text(machine.name)
-                                    Text("\(machine.agents.count)").foregroundStyle(Theme.faint)
-                                }
-                                .flowSectionTitle()
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 330 : 280), spacing: 12)], spacing: 12) {
-                                    ForEach(machine.agents) { agent in
-                                        AgentDesk(agent: agent, onAnswer: { answer(agent, $0) }, onReply: { reply = ""; replyTo = agent })
-                                            .onTapGesture { open = agent }
-                                    }
-                                }
-                            }
-                        }
-                        if !store.loaded {
-                            ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
-                        }
-                    }
+                    )
+                } else {
+                    desksList
                 }
-                .padding()
-                .frame(maxWidth: 1100)
-                .frame(maxWidth: .infinity)
             }
             .background(Theme.bg)
-            .navigationTitle("Agents")
+            .navigationTitle(model.agentsMode == .desks ? "Agents" : model.agentsMode == .office ? "Isometric Office" : "3D Yacht")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { ProfileButton() } }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if sizeClass != .regular { switcherBar }
+            }
+            .toolbar { toolbar }
             .refreshable { if let api = model.api { await store.refresh(api) } }
             .task {
                 // Live while this tab is on screen: every 3 seconds.
                 #if DEBUG
-                // UI testing: `-openAgent YES` opens the first agent.
                 if UserDefaults.standard.bool(forKey: "openAgent"), let api = model.api {
                     await store.refresh(api)
                     open = store.machines.first?.agents.first(where: { $0.state == .working })
@@ -124,16 +118,127 @@ struct AgentsScreen: View {
                 }
             }
             .sheet(item: $open) { agent in
-                AgentSheet(agentID: agent.id, source: agent.source)
+                AgentSheet(agentID: agent.id, source: agent.source) { world in
+                    open = nil
+                    visit(agent, in: world)
+                }
             }
-            .alert("Reply to \(replyTo?.name ?? "the agent")", isPresented: Binding(get: { replyTo != nil }, set: { if !$0 { replyTo = nil } }), presenting: replyTo) { agent in
-                TextField("Your answer", text: $reply)
-                Button("Send") { send(agent, kind: "message", text: reply) }
-                Button("Cancel", role: .cancel) {}
-            } message: { agent in
-                Text(agent.pending?.summary ?? "")
+            .sheet(item: $replyTo) { agent in
+                AgentReplySheet(
+                    name: agent.name,
+                    vendor: agent.vendor,
+                    prompt: agent.pending?.summary,
+                    subtitle: [agent.model, agent.machine].compactMap { $0 }.joined(separator: " · ")
+                ) { text in
+                    send(agent, kind: "message", text: text)
+                }
+            }
+            .fullScreenCover(isPresented: Binding(get: { model.worldFullScreen }, set: { model.worldFullScreen = $0 })) {
+                let world = model.agentsMode.virtualWorld ?? .classic
+                OfficeWorldView(
+                    controller: worldController,
+                    world: world,
+                    focusAgentID: model.focusAgentInWorld,
+                    waitingCount: store.waiting,
+                    isFullScreen: true,
+                    onToggleFullScreen: { model.worldFullScreen = false },
+                    onOpenWaiting: {
+                        model.worldFullScreen = false
+                        withAnimation(.snappy) { model.agentsMode = .desks }
+                    },
+                    onSwitchWorld: { next in
+                        model.agentsMode = next == .yacht ? .yacht : .office
+                    }
+                )
             }
             .sensoryFeedback(.success, trigger: answered)
+        }
+    }
+
+    private var switcherBar: some View {
+        HStack(spacing: 10) {
+            FlowSegmented(
+                options: AgentsViewMode.allCases,
+                selection: modeBinding,
+                title: \.title,
+                count: { mode in
+                    mode == .desks && store.loaded ? store.agents.count : nil
+                }
+            )
+            Spacer(minLength: 4)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(Theme.bg)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if showProfile {
+            ToolbarItem(placement: .topBarLeading) { ProfileButton() }
+        }
+        if model.agentsMode != .desks {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    worldController.reload()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .accessibilityLabel("Reload virtual world")
+                Button {
+                    model.worldFullScreen = true
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+                .accessibilityLabel("Open virtual world full screen")
+            }
+        }
+    }
+
+    private var desksList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if store.loaded && store.agents.isEmpty {
+                    empty
+                } else {
+                    summary
+                    worldLaunchStrip
+                    if let error = store.error {
+                        Label(error, systemImage: "wifi.exclamationmark")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
+                            .cardSurface(padding: 10)
+                    }
+                    ForEach(store.machines, id: \.name) { machine in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "laptopcomputer").font(.caption)
+                                Text(machine.name)
+                                Text("\(machine.agents.count)").foregroundStyle(Theme.faint).monospacedDigit()
+                            }
+                            .flowSectionTitle()
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 340 : 280), spacing: 12)], spacing: 12) {
+                                ForEach(machine.agents) { agent in
+                                    AgentDesk(
+                                        agent: agent,
+                                        onAnswer: { answer(agent, $0) },
+                                        onReply: { replyTo = agent },
+                                        onVisit: { world in visit(agent, in: world) }
+                                    )
+                                    .onTapGesture { open = agent }
+                                }
+                            }
+                        }
+                    }
+                    if !store.loaded {
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+                    }
+                }
+            }
+            .padding()
+            .frame(maxWidth: 1100)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -148,6 +253,64 @@ struct AgentsScreen: View {
         .padding(.vertical, 12)
         .background(Theme.surface, in: .rect(cornerRadius: Theme.panelCorner))
         .overlay(RoundedRectangle(cornerRadius: Theme.panelCorner).strokeBorder(Theme.line))
+    }
+
+    // Two crisp Flow-styled portal cards into the live virtual worlds (concise copy so nothing truncates on iPhone).
+    private var worldLaunchStrip: some View {
+        HStack(spacing: 10) {
+            worldCard(
+                title: sizeClass == .regular ? "Isometric Office" : "Iso Office",
+                subtitle: sizeClass == .regular ? "2D walkable studio" : "2D studio",
+                icon: "building.2.fill",
+                tint: Theme.accent,
+                wash: Theme.accentWash
+            ) {
+                model.focusAgentInWorld = nil
+                withAnimation(.snappy) { model.agentsMode = .office }
+            }
+            worldCard(
+                title: "3D Yacht",
+                subtitle: sizeClass == .regular ? "Interactive superyacht" : "Live 3D deck",
+                icon: "ferry.fill",
+                tint: Theme.person,
+                wash: Theme.person.opacity(0.12)
+            ) {
+                model.focusAgentInWorld = nil
+                withAnimation(.snappy) { model.agentsMode = .yacht }
+            }
+        }
+    }
+
+    private func worldCard(title: String, subtitle: String, icon: String, tint: Color, wash: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 36, height: 36)
+                    .background(wash, in: .rect(cornerRadius: Theme.corner))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 2)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.faint)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .background(Theme.surface, in: .rect(cornerRadius: Theme.panelCorner))
+            .overlay(RoundedRectangle(cornerRadius: Theme.panelCorner).strokeBorder(Theme.line))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private func stat(_ n: Int, _ label: String, _ color: Color) -> some View {
@@ -165,13 +328,31 @@ struct AgentsScreen: View {
         VStack(spacing: 14) {
             Mascot(vendor: "claude", state: .idle, size: 64)
             Text("No agents running").font(.headline).foregroundStyle(Theme.ink)
-            Text("When Claude, Codex or another agent works on your computer with the Flow office bridge, it shows up here live: what it's doing, and anything it needs from you.")
+            Text("When Claude, Codex or another agent works on your computer with the Flow office bridge, it shows up here live — or step inside the Isometric Office or 3D Yacht anytime.")
                 .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            HStack(spacing: 10) {
+                Button { model.agentsMode = .office } label: {
+                    Label("Isometric Office", systemImage: "building.2")
+                }
+                .buttonStyle(.flow(.accent))
+                Button { model.agentsMode = .yacht } label: {
+                    Label("3D Yacht", systemImage: "ferry")
+                }
+                .buttonStyle(.flow(.secondary))
+            }
+            .padding(.top, 4)
         }
         .padding(.horizontal, 24)
-        .frame(maxWidth: 420)
+        .frame(maxWidth: 440)
         .frame(maxWidth: .infinity)
-        .padding(.top, 80)
+        .padding(.top, 64)
+    }
+
+    private func visit(_ agent: LiveAgent, in world: VirtualWorldKind) {
+        model.focusAgentInWorld = agent.id
+        withAnimation(.snappy) {
+            model.agentsMode = world == .yacht ? .yacht : .office
+        }
     }
 
     private func answer(_ agent: LiveAgent, _ decision: String) {
@@ -199,6 +380,7 @@ struct AgentDesk: View {
     let agent: LiveAgent
     var onAnswer: (String) -> Void = { _ in }
     var onReply: () -> Void = {}
+    var onVisit: (VirtualWorldKind) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -224,10 +406,20 @@ struct AgentDesk: View {
                     .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.line))
                 HStack(spacing: 8) {
                     if agent.isQuestion || !agent.canAnswer {
-                        Button("Reply", action: onReply).buttonStyle(.flow(.primary)).frame(maxWidth: .infinity)
+                        Button(action: onReply) {
+                            Label("Reply", systemImage: "arrowshape.turn.up.left")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.flow(.primary))
                     } else {
-                        Button { onAnswer("deny") } label: { Text("Deny").padding(.horizontal, 8) }.buttonStyle(.flow(.secondary))
-                        Button { onAnswer("allow") } label: { Text("Allow").frame(maxWidth: .infinity) }.buttonStyle(.flow(.primary))
+                        Button { onAnswer("deny") } label: {
+                            Text("Deny").padding(.horizontal, 12)
+                        }
+                        .buttonStyle(.flow(.secondary))
+                        Button { onAnswer("allow") } label: {
+                            Text("Allow").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.flow(.primary))
                     }
                 }
             } else if agent.state != .idle || agent.activity?.isEmpty == false {
@@ -256,14 +448,37 @@ struct AgentDesk: View {
                 }
             }
 
-            if let kids = agent.children, !kids.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(Array(kids.prefix(8).enumerated()), id: \.offset) { _, c in
-                        Mascot(vendor: c.vendor ?? agent.vendor, state: state(c.status), size: 18, ring: false)
+            HStack(spacing: 8) {
+                if let kids = agent.children, !kids.isEmpty {
+                    HStack(spacing: 5) {
+                        ForEach(Array(kids.prefix(6).enumerated()), id: \.offset) { _, c in
+                            Mascot(vendor: c.vendor ?? agent.vendor, state: state(c.status), size: 18, ring: false)
+                        }
+                        Text(kids.count == 1 ? "1 subagent" : "\(kids.count) subagents")
+                            .font(.caption)
+                            .foregroundStyle(Theme.muted)
                     }
-                    Text(kids.count == 1 ? "1 subagent" : "\(kids.count) subagents").font(.caption).foregroundStyle(Theme.muted)
-                    Spacer(minLength: 0)
                 }
+                Spacer(minLength: 4)
+                Menu {
+                    Button { onVisit(.classic) } label: { Label("Visit in Isometric Office", systemImage: "building.2") }
+                    Button { onVisit(.yacht) } label: { Label("Visit on 3D Yacht", systemImage: "ferry") }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "location")
+                            .font(.caption2.weight(.semibold))
+                        Text("Visit in World")
+                            .font(.caption.weight(.medium))
+                    }
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(Theme.accentWash, in: .rect(cornerRadius: 3))
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Visit \(agent.name) in virtual world")
             }
         }
         .padding(14)
@@ -296,7 +511,7 @@ struct StateTag: View {
 
     var body: some View {
         switch state {
-        case .waiting: Tag(text: question ? "Question" : "Needs you", color: Theme.brick)
+        case .waiting: Tag(text: question ? "Question" : "Needs you", color: Theme.danger)
         case .working: Tag(text: "Working", color: Theme.accent)
         case .idle: Tag(text: "Idle", color: Theme.faint)
         }
@@ -349,25 +564,34 @@ struct Mascot: View {
 }
 
 struct StatusRing: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: LiveAgent.State
     let size: CGFloat
 
     var body: some View {
         switch state {
         case .working:
-            TimelineView(.animation) { t in
-                let angle = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6 * 360
-                Circle()
-                    .trim(from: 0, to: 0.32)
-                    .stroke(Theme.green, style: StrokeStyle(lineWidth: max(2, size * 0.06), lineCap: .round))
-                    .rotationEffect(.degrees(angle))
-                    .background(Circle().stroke(Theme.green.opacity(0.18), lineWidth: max(2, size * 0.06)))
+            if reduceMotion {
+                Circle().stroke(Theme.green, lineWidth: max(2, size * 0.06))
+            } else {
+                TimelineView(.animation) { t in
+                    let angle = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6 * 360
+                    Circle()
+                        .trim(from: 0, to: 0.32)
+                        .stroke(Theme.green, style: StrokeStyle(lineWidth: max(2, size * 0.06), lineCap: .round))
+                        .rotationEffect(.degrees(angle))
+                        .background(Circle().stroke(Theme.green.opacity(0.18), lineWidth: max(2, size * 0.06)))
+                }
             }
         case .waiting:
-            PhaseAnimator([0.35, 1.0]) { phase in
-                Circle().stroke(Theme.brick.opacity(phase), lineWidth: max(2, size * 0.06))
-                    .scaleEffect(1 + (1 - phase) * 0.06)
-            } animation: { _ in .easeInOut(duration: 0.9) }
+            if reduceMotion {
+                Circle().stroke(Theme.danger, lineWidth: max(2, size * 0.06))
+            } else {
+                PhaseAnimator([0.35, 1.0]) { phase in
+                    Circle().stroke(Theme.danger.opacity(phase), lineWidth: max(2, size * 0.06))
+                        .scaleEffect(1 + (1 - phase) * 0.06)
+                } animation: { _ in .easeInOut(duration: 0.9) }
+            }
         case .idle:
             Circle().stroke(Theme.line2, lineWidth: max(1.5, size * 0.04))
         }
@@ -375,6 +599,7 @@ struct StatusRing: View {
 }
 
 struct ActivityIcon: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let kind: String?
     let active: Bool
 
@@ -382,7 +607,7 @@ struct ActivityIcon: View {
         Image(systemName: symbol)
             .font(.caption.weight(.semibold))
             .foregroundStyle(active ? Theme.accent : Theme.faint)
-            .symbolEffect(.pulse, isActive: active)
+            .symbolEffect(.pulse, isActive: active && !reduceMotion)
             .frame(width: 16)
     }
 
@@ -400,6 +625,104 @@ struct ActivityIcon: View {
     }
 }
 
+// MARK: Rich Reply Composer Sheet (shared by Inbox and Agents)
+
+struct AgentReplySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    let vendor: String?
+    let prompt: String?
+    var subtitle: String = ""
+    let onSend: (String) -> Void
+
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    private let quickReplies = ["Yes, go ahead", "Remember last used", "Hold off for now"]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 12) {
+                        Mascot(vendor: vendor, state: .waiting, size: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(name).font(.headline).foregroundStyle(Theme.ink)
+                            if !subtitle.isEmpty {
+                                Text(subtitle).font(.caption).foregroundStyle(Theme.muted)
+                            }
+                        }
+                    }
+
+                    if let prompt, !prompt.isEmpty {
+                        FlowGroup(title: "Question") {
+                            Text(prompt)
+                                .font(.footnote.monospaced())
+                                .foregroundStyle(Theme.ink)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Your answer").flowSectionTitle()
+                        TextField("Type a reply…", text: $text, axis: .vertical)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(3...8)
+                            .focused($focused)
+                            .padding(12)
+                            .background(Theme.surface, in: .rect(cornerRadius: Theme.panelCorner))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.panelCorner).strokeBorder(Theme.line2))
+                    }
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(quickReplies, id: \.self) { chip in
+                                Button {
+                                    text = chip
+                                } label: {
+                                    Text(chip)
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(Theme.accent)
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 32)
+                                        .background(Theme.accentWash, in: .rect(cornerRadius: Theme.corner))
+                                        .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(Theme.green.opacity(0.45)))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    Button {
+                        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !clean.isEmpty else { return }
+                        onSend(clean)
+                        dismiss()
+                    } label: {
+                        Label("Send reply", systemImage: "paperplane.fill")
+                    }
+                    .buttonStyle(.flow(.primary, large: true))
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding()
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
+            }
+            .background(Theme.bg)
+            .navigationTitle("Reply to \(name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .onAppear { focused = true }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
 // MARK: One agent, opened
 
 struct AgentSheet: View {
@@ -407,6 +730,7 @@ struct AgentSheet: View {
     @Environment(\.dismiss) private var dismiss
     let agentID: String
     let source: String?
+    var onVisitWorld: (VirtualWorldKind) -> Void = { _ in }
     @State private var store = AgentsStore.shared
     @State private var message = ""
     @State private var sent = 0
@@ -427,6 +751,18 @@ struct AgentSheet: View {
                                 StateTag(state: agent.state, question: agent.isQuestion)
                             }
                         }
+
+                        HStack(spacing: 8) {
+                            Button { onVisitWorld(.classic) } label: {
+                                Label("Isometric Office", systemImage: "building.2").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.flow(.secondary))
+                            Button { onVisitWorld(.yacht) } label: {
+                                Label("3D Yacht", systemImage: "ferry").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.flow(.secondary))
+                        }
+
                         if agent.state == .waiting, let summary = agent.pending?.summary {
                             FlowGroup(title: agent.isQuestion ? "It asks" : "It wants to") {
                                 Text(summary).font(.footnote.monospaced()).foregroundStyle(Theme.ink).padding(12)
