@@ -135,7 +135,8 @@ export function createOfficeDevops({stage,root,world,camera,position,frameParts,
     if(rigMoved||blend===0){rigPos.copy(camera.position);rigQuat.copy(camera.quaternion)}
     blend=fit?stepBlend(blend,focused?1:0,dt):0;
     if(group)sync();
-    if(blend>0){
+    if(root.dataset.mode==='2d')blend=focused?1:0;
+    else if(blend>0){
       const pose=focusPose(fit,size,camera.fov);
       aimPos.copy(center).addScaledVector(normal,pose.d).addScaledVector(right,pose.x).addScaledVector(up,pose.y);
       m4.lookAt(aimPos,v.copy(aimPos).sub(normal),up);aimQuat.setFromRotationMatrix(m4);
@@ -162,7 +163,7 @@ export function createOfficeDevops({stage,root,world,camera,position,frameParts,
     // Off screen, or seen from behind its wall: hidden, so the browser skips it.
     sphere.center.copy(center);
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    const shown=showing&&(focused||frustum.intersectsSphere(sphere)&&v.copy(camera.position).sub(center).dot(normal)>0.05);
+    const shown=showing&&(focused||root.dataset.mode!=='2d'&&frustum.intersectsSphere(sphere)&&v.copy(camera.position).sub(center).dot(normal)>0.05);
     const vis=shown?'':'hidden';if(host.style.visibility!==vis)host.style.visibility=vis;
     if(shown&&!settled)place();
   }

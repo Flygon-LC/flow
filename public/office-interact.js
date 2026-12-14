@@ -33,7 +33,7 @@
 // while typing: the caller only calls trigger() for E outside inputs.
 import * as THREE from './vendor/three/three.module.min.js';
 
-export function createInteractions({scene,camera,stage,player,facing,toast=()=>{},stale=()=>{},touch=()=>matchMedia('(pointer: coarse)').matches}){
+export function createInteractions({scene,camera,stage,projection,player,facing,toast=()=>{},stale=()=>{},touch=()=>matchMedia('(pointer: coarse)').matches}){
   const items=new Map(),v=new THREE.Vector3(),p=new THREE.Vector3();
   let target=null,open=null,padDown=false;
   const prompt=document.createElement('button');prompt.type='button';prompt.className='of-prompt-e';prompt.hidden=true;
@@ -88,7 +88,10 @@ export function createInteractions({scene,camera,stage,player,facing,toast=()=>{
       target=pick();
       if(!target){prompt.hidden=true;ring.visible=false;return}
       const q=where(target);if(!finite(q)){target=null;prompt.hidden=true;ring.visible=false;return}ring.position.set(q.x,0.03,q.z);ring.visible=true;ring.material.opacity=.4+.2*Math.sin(performance.now()/260);
-      p.copy(q);p.y+=target.height;p.project(camera);
+      p.copy(q);p.y+=target.height;
+      const iso=projection?.();
+      if(iso){ring.visible=false;p.y=Math.max(p.y,2.8);const a=iso(p);p.set(a.x,a.y,a.z)}
+      else p.project(camera);
       if(p.z>1){prompt.hidden=true;return}
       const label=(open?.id===target.id?'Close':text(target));
       if(prompt.dataset.label!==label||prompt.dataset.touch!==String(touch())){prompt.dataset.label=label;prompt.dataset.touch=String(touch());prompt.innerHTML=`${touch()?'':'<kbd>E</kbd>'}<span></span>`;prompt.querySelector('span').textContent=label}

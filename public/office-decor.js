@@ -98,6 +98,7 @@ export function createDecor(office){
     return room;
   }
   function floorPoint(e){
+    if(office.studio?.())return office.studio().mapPoint(e);
     const cam=office.camera(),cv=office.canvas();if(!cam||!cv)return null;
     const r=cv.getBoundingClientRect();if(!r.width||!r.height)return null;
     ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
@@ -219,7 +220,7 @@ export function createDecor(office){
     if(!prop||CATALOGUE[prop.kind]?.wall)return;
     const next=(prop.rot+1)%4,issue=issueFor({...prop,rot:next});
     if(issue){office.toast?.(issue.message,true);return}
-    prop.rot=next;const room=roomOf(key);if(room)buildRoom(key,room);schedule();
+    prop.rot=next;const room=roomOf(key);if(room)buildRoom(key,room);office.refresh?.();schedule();
   }
   function removeSelected(){
     if(hand){hand=null;ghostKey='';dropGhost();paint();return}
@@ -247,6 +248,11 @@ export function createDecor(office){
   function selectAt(e){
     const room=roomOf(mine());if(!room?.decorGroup){selected=null;return}
     const point=floorPoint(e);if(!point)return;
+    if(office.studio?.()){
+      const local=toLocal(room,point.x,point.z);
+      selected=office.studio().hit(e)?.prop?.id||entry(mine()).props.slice().reverse().find(p=>Math.hypot(local.x-p.x,local.z-p.z)<.8)?.id||null;
+      buildRoom(mine(),room);paint();return;
+    }
     const cam=office.camera();ray.setFromCamera(ndc,cam);
     const hitMesh=ray.intersectObject(room.decorGroup,true)[0];
     selected=hitMesh?.object.userData.propId||null;
@@ -302,6 +308,14 @@ export function createDecor(office){
   }
   return {
     load,remote,mount,stamp,blocked,frame,
+    studioProps(key){
+      const placed=saved.get(key)?.props||[];
+      if(!editing||key!==mine())return placed;
+      const props=placed.map(p=>p.id===selected?{...p,selected:true}:p);
+      if(!hand||!lastPoint)return props;
+      const pose=poseFor(hand.kind,toLocal(roomOf(key),lastPoint.x,lastPoint.z),hand.rot||0);
+      return pose?[...props,{...hand,...pose,ghost:true,bad:!!issueFor({...hand,...pose})}]:props;
+    },
     editing:()=>editing,
     themeOf:key=>saved.get(key)?.theme||null,
     toggle(){if(editing)stop();else start()},
@@ -323,7 +337,7 @@ export function createDecor(office){
     project(x,z){
       const room=roomOf(mine()),cam=office.camera(),cv=office.canvas();if(!room||!cam||!cv)return null;
       const p=toWorld({x:room.center.x,z:room.center.z,facing:room.facing},x,z);
-      const v=new THREE.Vector3(p.x,0.4,p.z).project(cam),r=cv.getBoundingClientRect();
+      const v=office.studio?.()?.screenPoint(p)||new THREE.Vector3(p.x,0.4,p.z).project(cam),r=cv.getBoundingClientRect();
       return {x:r.left+(v.x+1)/2*r.width,y:r.top+(1-v.y)/2*r.height,behind:v.z>1};
     },
     debug(){const key=mine(),data=key&&saved.get(key);return {editing,inside:!!ownRoom(),theme:data?.theme||null,props:data?.props||[],hand:hand?.kind||''}},

@@ -516,6 +516,7 @@ export function attachOfficeStatus(office, {officeBox, refreshColliders} = {}) {
     },
     // A themed world may answer doorAnchor(room) with a world {x, z, yaw, width, y}.
     worldApi,
+    doorOpen: room => policyFor(room).open,
     doorBoxes,
     syncDoors,
     beforeMove() {

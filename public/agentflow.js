@@ -109,7 +109,13 @@ function toolbar(){
     <input id="af-q" type="search" placeholder="Search agents and workflows" value="${esc(ui.q)}" aria-label="Search agents and workflows">
     ${ui.q?`<button type="button" class="txt" data-af="clear">Clear</button>`:''}
     <button type="button" class="txt" data-af="addWorkflow" data-tip="New workflow" data-key="${esc(keyLabel('agentflow.addWorkflow'))}">${icon('plus',13)}Workflow</button>
-    <button type="button" class="txt af-office" data-af="office" data-tip="3D office" aria-label="3D office">${icon('cube3d',14)}3D${badgeHtml()}</button>
+    <div class="af-office-wrap">
+      <button type="button" class="af-office" data-af="office" aria-label="Office" aria-haspopup="menu" title="Choose Isometric Office or 3D Yacht">${icon('building',16)}${badgeHtml()}</button>
+      <div class="af-office-menu" role="menu" aria-label="Choose office world">
+        <button type="button" role="menuitem" data-af="office" data-world="classic">${icon('isoOffice',16)}<span>Isometric Office</span></button>
+        <button type="button" role="menuitem" data-af="office" data-world="yacht">${icon('yacht',16)}<span>3D Yacht</span></button>
+      </div>
+    </div>
     ${ib('plus','New agent',{key:keyLabel('agentflow.addAgent'),cls:'primary',attrs:'data-af="addAgent"'})}</div>`;
 }
 // A person's photo: their own, or the signed-in account's when the card is theirs (ui.js personPhoto).
@@ -543,7 +549,7 @@ function action(name,b){
     goAgent(){const id=b.dataset.id;if(agent(id)){if(b.closest('.af-jpop'))jobPop=null;centerOn=id;select('agent',id)}},
     addAgent:()=>addAgent(),
     addWorkflow:()=>addWorkflow(),
-    office:()=>openOffice(),
+    office:()=>openOffice(b?.dataset?.world?{world:b.dataset.world}:{}),
     starter(){if(sharedEnv()){toast(NO_ADD,true);return}if(af().agents.length+4>LIMITS.agents||af().workflows.length+1>LIMITS.workflows){toast('This workspace is at its AgentFlow limit.',true);return}fitted=false;change(()=>{const lead=starterAgentflow(af());selected={type:'agent',id:lead.id}})},
   })[name]?.();
 }
@@ -568,10 +574,12 @@ async function openOffice(link={}){
   // agents and a shared office is placed here (a share recipient most likely means the team's office).
   const KEY='flygon-flow-office:'+env;let pick='';try{pick=localStorage.getItem(KEY)||''}catch{}
   const first=offices.some(o=>o.id===pick)?pick:af().agents.length?env:offices[1]?.id||env;
+  if(link.world&&!o)change(()=>{if(link.world==='classic')delete af().office;else af().office={world:link.world}});
   const u=sessionUser();
   m.openOffice({env:link.cardId?env:first,current:env,remember:id=>{try{localStorage.setItem(KEY,id)}catch{}},offices,me:{name:u?.name||'',image:sessionPhoto()||u?.image||''},toast,
     agentflow:()=>o?af().agents.map(a=>({...a,id:unL(a.id),reportsTo:unL(a.reportsTo)})):af().agents,
     ...(o&&mine?{keyEnv:mine.id,keyEnvName:mine.name}:{}),
+    ...(link.world?{initialWorld:link.world}:{}),
     overlays:officeOverlays,agentRecordId:L,cardId:link.cardId,openEnv:openSharedBoard,paintLinkPrompt,
     // The office's world (Office or Yacht) is this environment's to choose; a shared one shows its owner's choice.
     ...(o?{}:{world:()=>af().office?.world,setWorld:world=>change(()=>{if(world==='classic')delete af().office;else af().office={world}})}),

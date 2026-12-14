@@ -28,6 +28,8 @@ const P={
   volumeOff:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 5 6M22 9l-5 6"/>',
   glasses:'<circle cx="6.5" cy="15" r="3.5"/><circle cx="17.5" cy="15" r="3.5"/><path d="M10 15h4M3 15l2.5-8H8M21 15l-2.5-8H16"/>',
   cube3d:'<rect x="3" y="8" width="13" height="13" rx="1"/><path d="M3 8l5-5h13v13l-5 5M16 8l5-5"/>',
+  isoOffice:'<path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="M3 7.5v9L12 21l9-4.5v-9"/><path d="M12 12v9M7.5 10v5M16.5 10v5"/>',
+  yacht:'<path d="M2 16l2.2 3h15.6L22 16H2Z"/><path d="M5.5 16l2-5.5h7.5l2.8 5.5"/><path d="M9.5 10.5V7.5h4v3"/><path d="M2 21c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1 2-1 4-1"/>',
   pHigh:'<path d="m6 13 6-6 6 6M6 19l6-6 6 6"/>',
   pMed:'<path d="M6 9h12M6 15h12"/>',
   pLow:'<path d="m6 11 6 6 6-6"/>',

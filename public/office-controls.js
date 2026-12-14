@@ -92,9 +92,10 @@ export function createOfficeCamera(camera) {
     },
     setAuto(value) { auto = value; },
     // A world's own default view, set when you arrive in it.
-    frame({pitch: p, zoom: z} = {}) {
-      if (Number.isFinite(p)) wantedPitch = clampPitch(p);
-      if (Number.isFinite(z)) zoom = clamp(z, 2.9, 22);
+    frame({pitch: p, zoom: z, yaw: y} = {}) {
+      if (Number.isFinite(p)) { wantedPitch = clampPitch(p); pitch = wantedPitch; }
+      if (Number.isFinite(z)) { zoom = clamp(z, 2.9, 22); distance = zoom; }
+      if (Number.isFinite(y)) { yaw = wantedYaw = y; }
     },
     update(dt, position, heading, vx, vz, walls, radius, {held = false, align = true, through = false} = {}) {
       idle = held ? 0 : idle + dt;

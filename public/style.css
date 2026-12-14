@@ -818,8 +818,17 @@ body[data-tab=agentflow] #inspector{width:320px}
 .txt.primary-txt{display:inline-flex;align-items:center;gap:4px;border-color:var(--primary);background:var(--primary);color:#fff}
 .txt.primary-txt:hover{background:var(--primary-hover)}
 .af-bar>.txt{display:inline-flex;align-items:center;gap:4px;height:28px}
-/* The 3D button: how many of your agents wait (office-alerts.js). */
-.af-office{position:relative}
+/* The office launcher icon + hover world picker (Isometric Office / 3D Yacht). */
+.af-office-wrap{position:relative;display:inline-flex;align-items:center}
+.af-office{position:relative;width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:7px}
+.af-office-menu{position:absolute;right:0;top:100%;padding-top:6px;z-index:60;display:flex;flex-direction:column;min-width:172px;opacity:0;visibility:hidden;transform:translateY(-4px);pointer-events:none;transition:opacity .15s ease,transform .15s ease,visibility 0s linear .15s}
+.af-office-wrap:hover .af-office-menu,.af-office-wrap:focus-within .af-office-menu{opacity:1;visibility:visible;transform:none;pointer-events:auto;transition:opacity .15s ease,transform .15s ease,visibility 0s}
+.af-office-menu::before{content:"";position:absolute;inset:6px 0 0;background:var(--surface,#fff);border:1px solid var(--border,#cbd5cf);border-radius:10px;box-shadow:0 10px 28px rgba(15,35,24,.16);z-index:-1}
+.af-office-menu button{display:flex;align-items:center;gap:9px;width:100%;padding:9px 12px;border:0;background:transparent;color:var(--ink,#1f3527);font:600 13px/1.2 inherit;text-align:left;cursor:pointer;white-space:nowrap}
+.af-office-menu button:first-child{margin-top:4px;border-radius:8px 8px 0 0}
+.af-office-menu button:last-child{margin-bottom:4px;border-radius:0 0 8px 8px}
+.af-office-menu button:hover,.af-office-menu button:focus-visible{background:color-mix(in srgb,var(--accent,#7cb980) 18%,transparent);outline:none}
+.af-office-menu button svg{flex:none;color:var(--ink,#1f3527)}
 .af-badge{position:absolute;top:-6px;right:-7px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#e8590c;color:#fff;font-size:10.5px;font-weight:700;line-height:17px;text-align:center;box-shadow:0 0 0 2px var(--bg,#fff)}
 .af-scroll{flex:1;min-height:0;overflow:auto;background:var(--bg)}
 /* The org canvas: pan, zoom and drag, like the MindMap canvas. */

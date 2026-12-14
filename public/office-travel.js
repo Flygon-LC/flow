@@ -68,7 +68,7 @@ export function createTravel(o){
   const cv=map.querySelector('canvas'),ctx=cv.getContext('2d');
   // On: unless you turned it off. A phone-sized stage starts without it (it would cover the view) until you ask for it.
   const narrow=()=>(o.stage.clientWidth||innerWidth)<700;
-  let on=!narrow();try{const v=localStorage.getItem(MAP_KEY);if(v==='0')on=false;else if(v==='1')on=true}catch{}
+  let on=!narrow()&&o.root.dataset.mode!=='2d';try{const v=localStorage.getItem(MAP_KEY);if(v==='0')on=false;else if(v==='1')on=true}catch{}
   let fit=null,base=null,dirty=true,drawnAt=-1,builtAt=-9,named=[];
   const paintToggle=()=>{map.hidden=!on;o.root.querySelector('[data-of="map"]')?.setAttribute('aria-pressed',String(on))};
   function toggleMap(){on=!on;try{localStorage.setItem(MAP_KEY,on?'1':'0')}catch{}paintToggle();dirty=true}
@@ -76,7 +76,7 @@ export function createTravel(o){
   function rebuild(){
     dirty=false;const plan=o.plan();if(!plan?.bounds){fit=null;return}
     const wide=o.stage.clientWidth||innerWidth;
-    fit=mapFit(plan.bounds,narrow()?{maxW:Math.min(300,wide-30),maxH:120}:{maxW:Math.min(430,wide*0.36),maxH:210});
+    fit=mapFit(plan.bounds,narrow()?{maxW:Math.min(300,wide-30),maxH:120}:{maxW:Math.min(300,wide*0.28),maxH:160});
     const dpr=Math.min(2,devicePixelRatio||1);
     cv.width=Math.round(fit.w*dpr);cv.height=Math.round(fit.h*dpr);cv.style.width=fit.w+'px';cv.style.height=fit.h+'px';
     base=document.createElement('canvas');base.width=cv.width;base.height=cv.height;

@@ -1,5 +1,5 @@
-// The 3D office (docs/concepts/12-office.md): a full-screen, low-poly office for one environment, drawn with
-// Three.js (public/vendor/three, MIT). One room per member with their live coding agents at desks, the
+// One office simulation with a Canvas2D studio and a Three.js yacht.
+// See docs/concepts/12-office.md. One room per member with their live coding agents at desks, the
 // environment's AgentFlow agents in the common area, and everyone who has the office open as an avatar.
 // Live over Server-Sent Events (GET /api/office/{env}/events); moves, status, chat, emotes and Allow / Deny are
 // small POSTs to /api/office/{env}/… The server redacts other people's agents per viewer, so what
@@ -62,7 +62,7 @@ let S=null; // the open office
 //        focus (optional: a live agent's id, or an AgentFlow agent's id or name, to show once it arrives), onClose()}
 export function openOffice(opts){
   if(S)return;
-  const root=document.createElement('div');root.className='of';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','3D office');
+  const root=document.createElement('div');root.className='of';root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Office');
   // One row, three jobs: which office and whether it is live, session actions, then view tools.
   // The thread sheet hangs off this 44px edge, so the bar does not grow a second line.
   root.innerHTML=`<div class="of-top">
@@ -83,7 +83,8 @@ export function openOffice(opts){
         <span class="of-presence-slot"></span>
       </div>
       <button type="button" class="txt of-chief-launch" data-of="chief" aria-label="Chief of Staff" aria-controls="of-side-panel" aria-expanded="false" data-tip="Chief of Staff">${icon('bot',15)}<span>Chief</span></button>
-      <div class="of-tools">
+      <button type="button" class="ib of-tools-toggle" aria-controls="of-tools" aria-expanded="false" aria-label="View tools" data-tip="View tools">${icon('compass')}</button>
+      <div class="of-tools" id="of-tools">
         <button type="button" class="ib" data-of="look" aria-label="Edit your look" data-tip="Edit your look (L)">${icon('shirt')}</button>
         ${hudHtml(icon,{notify:true})}
         <span class="sep" aria-hidden="true"></span>
@@ -96,7 +97,7 @@ export function openOffice(opts){
         <button type="button" class="ib" data-of="controls" aria-label="Office controls" aria-expanded="false" data-tip="Office controls">?</button>
       </div>
       <span class="sep" aria-hidden="true"></span>
-      <button type="button" class="ib danger of-close" data-of="close" aria-label="Close the 3D office" data-tip="Close (Esc)">${icon('x')}</button>
+      <button type="button" class="ib danger of-close" data-of="close" aria-label="Close office" data-tip="Close (Esc)">${icon('x')}</button>
     </div>
     <div class="of-stage"><div class="of-labels" aria-hidden="true"></div>
       <aside class="of-connect-callout" hidden><strong>Your agents aren’t connected yet</strong>
@@ -115,9 +116,9 @@ export function openOffice(opts){
         <dt>Sprint</dt><dd>Hold Shift or double-tap a direction</dd>
         <dt>Jump</dt><dd>Space. Hold for height, press again to flip.</dd>
         <dt>Interact</dt><dd>E (gamepad X / Square, or tap the prompt) near an agent, a person or a board; E or Esc closes it</dd>
-        <dt>Orbit</dt><dd>Middle/right drag, Alt+drag, Z / C, or one-finger drag</dd>
+        <dt class="of-only-yacht">Orbit</dt><dd class="of-only-yacht">Middle/right drag, Alt+drag, Z / C, or one-finger drag</dd>
         <dt>Zoom</dt><dd>Scroll, + / − buttons, or pinch</dd>
-        <dt>Pan</dt><dd>Two-finger drag</dd>
+        <dt>Pan</dt><dd>Two-finger drag<span class="of-only-studio">, right drag or one-finger drag</span></dd>
         <dt>Recenter</dt><dd>Middle-click or F</dd>
         <dt>Overview</dt><dd>O or the overview button</dd>
         <dt>DevOps board</dt><dd>B opens the full board from anywhere; Esc goes back</dd>
@@ -133,7 +134,7 @@ export function openOffice(opts){
         <dt>Voice</dt><dd>Walk into the Meeting room to talk. M mutes; hold V to talk if push-to-talk is on. Talk to people nearby from the voice bar.</dd>
         <dt>Decorate</dt><dd>Inside your room: place props, R to rotate, Delete to remove, Esc to leave</dd>
         <dt>Your look</dt><dd>L, the shirt button, the mirror in your room, or E (or a click) on yourself</dd></dl>
-      <label><input type="checkbox" class="of-auto-camera" checked> Recenter while moving</label>
+      <label class="of-only-yacht"><input type="checkbox" class="of-auto-camera" checked> Recenter while moving</label>
       <label class="of-motion-row" hidden><input type="checkbox" class="of-motion"> Sea motion (the deck sways gently)</label>
     </aside>
     <aside class="of-panel" id="of-side-panel" hidden></aside><div class="of-menu" hidden role="menu"></div>`;
@@ -145,14 +146,19 @@ export function openOffice(opts){
   opts.paintLinkPrompt?.(S.stage.querySelector('.opid-prompt'));
   // Browser automation only (navigator.webdriver): end-to-end checks can place the avatar and read the office.
   if(navigator.webdriver)globalThis.__flowOffice={state:()=>S,place:(x,z,heading=0)=>{S.pos.set(x,0,z);S.controller.reset(S.pos,heading);S.rig?.reset(S.pos,heading)}};
-  try{initScene()}catch(e){S.stage.insertAdjacentHTML('afterbegin','<p class="of-fail">3D graphics are unavailable in this browser.</p>');status('3D is not available')}
+  try{initScene()}catch(e){console.error('office initialization',e);S.stage.insertAdjacentHTML('afterbegin','<p class="of-fail">3D graphics are unavailable in this browser.</p>');status('3D is not available')}
   initChief();
+  const toggle=root.querySelector('.of-tools-toggle');
+  root.addEventListener('click',e=>{
+    if(toggle.contains(e.target))toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+    else if(!e.target.closest('.of-zoom'))toggle.setAttribute('aria-expanded','false');
+  },true);
   root.addEventListener('click',onClick);
   bindHud(root,{icon,notify:{on:notifyOn,toggle:toggleNotify},toast:opts.toast});
   root.addEventListener('focusin',e=>{if(isTyping(e.target))clearKeys()});
   root.querySelector('.of-auto-camera').addEventListener('change',e=>S.rig?.setAuto(e.target.checked));
   const motion=root.querySelector('.of-motion');motion.checked=S.motion;motion.addEventListener('change',()=>{S.motion=motion.checked;try{localStorage.setItem(MOTION_KEY,S.motion?'1':'0')}catch{}});
-  root.querySelector('.of-world').addEventListener('change',e=>{const id=worldId(e.target.value);S.opts.setWorld?.(id);usePlace(id)});
+  root.querySelector('.of-world').addEventListener('change',e=>{const id=worldId(e.target.value);S.opts.initialWorld=null;S.opts.setWorld?.(id);usePlace(id)});
   const office=S;
   S.composer=attachOfficeChat({form:root.querySelector('.of-say'),env:opts.env,me:()=>office.me,
     api,show:addLine,toast:opts.toast,canSend:()=>!!office.me&&!office.replay?.active,
@@ -507,7 +513,7 @@ function updateSources(sources){
   S.root.querySelector('.of-connect-callout').hidden=!empty;
   const link=S.root.querySelector('.of-connect-link');link.hidden=empty;
   // Connected already: the header button is for adding another machine, so say so.
-  if(!empty){const n=sources.length;link.textContent=`✓ ${n} machine${n===1?'':'s'} connected · Add another`;link.title=sources.map(x=>x.source||x.name||'').filter(Boolean).join(', ')}
+  if(!empty){const n=sources.length;link.textContent=`✓ ${n} machine${n===1?'':'s'} connected`;link.setAttribute('aria-label',link.textContent+'. Connect another machine');link.title=sources.map(x=>x.source||x.name||'').filter(Boolean).join(', ')}
 }
 function connectAgents(opener){
   const office=S;
@@ -558,11 +564,15 @@ function initChief(){
     repaint:()=>{if(office.panelFor?.type==='chief'&&!office.panel.hidden)refreshPanel()}});
 }
 function initScene(){
-  // alpha: the main board's DOM shows through where the canvas is clear (office-devops.js).
-  // The desktop app (apps/desktop) may draw glasses-free 3D: there, the fast GPU.
-  const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:desktop3d()?'high-performance':'low-power',alpha:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;
-  S.stage.prepend(renderer.domElement);renderer.domElement.className='of-canvas';
+  // A regular studio uses only a 2D canvas. A separate surface is reserved for the yacht and Leia.
+  S.paper=document.createElement('canvas');S.gl=document.createElement('canvas');
+  S.stage.prepend(S.paper,S.gl);
+  S.enableGL=()=>{
+    if(S.renderer)return;
+    const renderer=new THREE.WebGLRenderer({canvas:S.gl,antialias:true,powerPreference:desktop3d()?'high-performance':'low-power',alpha:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;
+    S.renderer=renderer;
+  };
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,0.08,1400);
   Object.assign(M,{
     box:new THREE.BoxGeometry(1,1,1),ico:new THREE.IcosahedronGeometry(1,0),ico1:new THREE.IcosahedronGeometry(1,1),oct:new THREE.OctahedronGeometry(1,0),
@@ -570,8 +580,10 @@ function initScene(){
     wall:cutaway(mat('#f9fbfa')),hit:new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}),desk:mat('#b98d63'),screenOff:mat('#3b4542'),dark:mat('#1d2421'),white:mat('#ffffff'),plinth:mat('#c9d2cd'),trim:cutaway(mat('#3d4c56')),glass:new THREE.MeshBasicMaterial({color:'#d3ebf3'}),pot:mat('#b5835a'),leaf:mat('#5f9e6e'),shadow:new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.14,depthWrite:false}),
   });
   S.world=new THREE.Group();scene.add(S.world);
-  Object.assign(S,{renderer,scene,camera,ray:new THREE.Raycaster(),clock:new THREE.Clock()});
-  if(desktop3d())initDisplay3d();
+  Object.assign(S,{scene,camera,ray:new THREE.Raycaster(),clock:new THREE.Clock()});
+  if(desktop3d()){
+    try{S.enableGL();initDisplay3d()}catch{ /* Flat mode remains available on systems without WebGL. */ }
+  }
   // Everyone but people's avatars moves like an NPC: along paths, never snapping (office-npc.js).
   S.npcLayer=new THREE.Group();S.world.add(S.npcLayer);
   S.npc=createNpcs({THREE,layer:S.npcLayer,world:S.world,
@@ -595,21 +607,20 @@ function initScene(){
     // Its width follows the screen's shape: the office meter beside it moves along.
     onResize:()=>office.meters?.rebuild(office.rooms,{commonRadius:office.commonR||10,roomD:ROOM_D})});
   usePlace(wantedWorld());
-  const fit=S.fit=()=>{const w=S.stage.clientWidth||innerWidth,h=S.stage.clientHeight||innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();S.devops.resize(w,h);S.travel?.resize()};
+  const fit=S.fit=()=>{const w=S.stage.clientWidth||innerWidth,h=S.stage.clientHeight||innerHeight;S.renderer?.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();S.devops.resize(w,h);S.travel?.resize()};
   S.resize=new ResizeObserver(fit);S.resize.observe(S.stage);fit();
-  const cv=renderer.domElement;
   S.rig=createOfficeCamera(camera);S.rig.reset(S.pos,S.controller.state.heading);
-  cv.addEventListener('pointerdown',()=>S.root.focus({preventScroll:true}));
+  for(const cv of [S.paper,S.gl])cv.addEventListener('pointerdown',()=>S.root.focus({preventScroll:true}));
   // E: talk to, open or look at whatever you are near (office-interact.js; other modules register their own things).
   S.reactions=createReactions(THREE);
-  S.interact=createInteractions({scene,camera,stage:S.stage,player:()=>({x:S.pos.x,z:S.pos.z,heading:S.controller?.state.heading}),facing:()=>S.rig?S.rig.yaw+Math.PI:NaN,
+  S.interact=createInteractions({scene,camera,stage:S.stage,projection:()=>S.place.screenPoint,player:()=>({x:S.pos.x,z:S.pos.z,heading:S.controller?.state.heading}),facing:()=>S.place.is2d?NaN:S.rig?S.rig.yaw+Math.PI:NaN,
     toast:m=>S?.opts.toast?.(m,true),stale:id=>{if(!S?.world)return;if(id.startsWith('af:'))buildAgentflow();else for(const k of S.rooms.keys())buildDesks(k,false)}});
   S.meters=createOfficeMeters({world:S.world,root:S.root,env:()=>S.env,position:()=>office.pos,members:()=>S.members,live:()=>S.live,sparks:()=>S.sparks||{},meKey:()=>S.meKey,
     label:(obj,html,opts)=>label(obj,html,opts),unlabel:hint=>{if(!hint)return;hint.el.remove();office.labelList=office.labelList.filter(l=>l!==hint)},
     anchor:key=>meterMount(key),interact:()=>office.interact}); // office, not S: these also run while it closes
   // Voice (office-voice.js): the meeting room's call, proximity voice and screen sharing.
   S.voice=createVoice({scene,world:S.world,stage:S.stage,root:S.root,interact:S.interact,label,clear,env:()=>office.env,me:()=>office.pos,
-    facing:()=>office.rig?office.rig.yaw+Math.PI:office.controller.state.heading,people:()=>office.people,meKey:()=>office.meKey,nameOf,
+    facing:()=>!office.place.is2d&&office.rig?office.rig.yaw+Math.PI:office.controller.state.heading,people:()=>office.people,meKey:()=>office.meKey,nameOf,
     quiet:()=>presenceStatus.isQuiet(office.meKey), // Do not disturb: no proximity calls
     layout:()=>({world:office.worldLayout,rooms:[...office.rooms.values()].map(r=>({x:r.center.x,z:r.center.z})),commonR:office.commonR||10,roomW:ROOM_W,roomD:ROOM_D}),
     walkTo:(x,z)=>{office.follow=null;office.target=x==null?null:new THREE.Vector3(x,0,z)},walking:()=>!!office.target,goTo:(x,z)=>goTo(x,z,{fast:true}),
@@ -618,7 +629,7 @@ function initScene(){
   S.travel=createTravel({root:S.root,stage:S.stage,places:travelPlaces,plan:travelPlan,dots:travelDots,
     me:()=>({x:office.pos.x,z:office.pos.z,heading:office.controller.state.heading}),route:()=>office.route&&office.route.target===office.target?office.route.pts.slice(office.route.i):null,
     go:p=>goTo(p.x,p.z,{stop:p.stop,fast:true}),goPoint:(x,z)=>goTo(x,z,{fast:true})});
-  S.boards=createOfficeBoards({env:S.env,world:S.world,camera,position:()=>office.pos,agents:afAgents,openCard,
+  S.boards=createOfficeBoards({env:S.env,world:S.world,camera,position:()=>office.pos,agents:afAgents,openCard,studio:()=>office.place.is2d,
     seatCard:entry=>{
       const {kind,member,id}=entry.obj.userData;
       if(kind!=='agent'||!entry.cls?.includes('agent'))return null;
@@ -626,13 +637,26 @@ function initScene(){
       const a=agentOf(member,id);return a&&!S.npc?.hidesCard(deskKey(member,a))?a.seat?.card:null;
     }});
   S.cardDrag=createOfficeCardDrag({root:S.root,env:S.env,local:()=>S.env===S.opts.current,hitAt,targetAt:cardTargetAt,openCard});
-  S.pointer=bindOfficePointer(cv,S.rig,{pick,recenter:recenterCamera,grab:e=>S.replay?.active?null:S.cardDrag.grab(e),
-    hover:e=>{S.decor?.hover(e);if(S.decor?.editing()){cv.style.cursor='crosshair';return}if(e.pointerType==='touch')return;const hit=hitAt(e);cv.style.cursor=hit?.kind||hit?.board?.near&&hit.board.tile?'pointer':'default';S.hover=hit?.kind==='af'?hit.id:hit?.kind==='agent'?hit.obj.userData.id:null}});
+  const controls={
+    zoomBy:f=>zoomBy(f),
+    rotate:(x,y)=>S.place.is2d?S.place.pan(-x/.007,y/.006):S.rig.rotate(x,y),
+    pan:(x,y,h)=>S.place.is2d?S.place.pan(x,y):S.rig.pan(x,y,h),
+  };
+  S.pointers=[S.paper,S.gl].map(cv=>bindOfficePointer(cv,controls,{pick,recenter:recenterCamera,grab:e=>S.replay?.active?null:S.cardDrag.grab(e),
+    hover:e=>{
+      S.decor?.hover(e);
+      if(S.decor?.editing()){cv.style.cursor='crosshair';return}
+      if(e.pointerType==='touch')return;
+      const hit=hitAt(e);cv.style.cursor=hit?.kind||hit?.board?.near&&hit.board.tile?'pointer':S.place.is2d&&hit?'crosshair':'default';
+      S.hover=hit?.kind==='af'?hit.id:hit?.kind==='agent'?hit.obj.userData.id:null;
+      S.place.hover?.(hit);cv.title=hit?.label||'';
+    }}));
+  officeSurface();
   // office, not S: the decor also runs while the office closes (S is null by then).
   S.decor=createDecor({
     root:()=>office.root,me:()=>office.meKey,pos:()=>office.pos,rooms:()=>office.rooms,liveCount:key=>(office.live.get(key)||[]).length,
     anchor(key){const layout=office.worldLayout,list=layout?.decorAnchors?.()||[];return list.find(a=>a.key===key)||layout?.decorAnchor?.(key)||null},
-    api:(path,body)=>api(path,body),toast:(m,bad)=>S?.opts.toast?.(m,bad),camera:()=>office.camera,canvas:()=>office.renderer?.domElement,
+    api:(path,body)=>api(path,body),toast:(m,bad)=>S?.opts.toast?.(m,bad),camera:()=>office.camera,canvas:()=>office.canvas,studio:()=>office.place?.is2d?office.place:null,
     refresh:()=>updateColliders(),repaint:key=>roomLook(key),
   });
   if(navigator.webdriver&&globalThis.__flowOffice)Object.assign(globalThis.__flowOffice,{project:(x,z)=>S.decor.project(x,z),decor:()=>S.decor.debug(),places:travelPlaces,goTo});
@@ -651,7 +675,12 @@ function toggleOverview(){
   S.root.querySelector('[data-of="overview"]').setAttribute('aria-pressed',String(on));
   S.root.classList.toggle('of-overview',on);
 }
+function zoomBy(f){
+  if(S.place?.is2d){if(S.rig?.overview)toggleOverview();S.place.zoom2d(f)}
+  else S.rig?.zoomBy(f);
+}
 function recenterCamera(){
+  S.place?.recenter?.();
   if(S.rig?.overview)toggleOverview();
   S.rig?.recenter(S.controller.state.heading);
 }
@@ -670,7 +699,7 @@ function initDisplay3d(){
   desktop3d().available().then(r=>{if(S===office&&r?.ok)btn.hidden=false}).catch(()=>{});
 }
 function stereoUi(on){
-  S.stereoOn=on;S.root.classList.toggle('of-stereo',on);
+  S.stereoOn=on;officeSurface();S.root.classList.toggle('of-stereo',on);
   S.root.querySelector('[data-of="stereo"]').setAttribute('aria-pressed',String(on));
   S.renderer.setPixelRatio(on?devicePixelRatio||1:Math.min(devicePixelRatio||1,1.5));
   requestAnimationFrame(()=>S?.fit?.());
@@ -703,13 +732,28 @@ function label(obj,html,{y=1.6,cls='',near=0,show=null,top=false}={}){const el=d
 const MOTION_KEY='flow.office.seaMotion';
 function seaMotion(){try{const v=localStorage.getItem(MOTION_KEY);if(v)return v==='1'}catch{}return !matchMedia('(prefers-reduced-motion: reduce)').matches}
 const mine=()=>S.env===S.opts.current;
-const wantedWorld=()=>worldId(mine()&&S.opts.world?S.opts.world():S.serverWorld);
+const wantedWorld=()=>worldId(S.opts.initialWorld||(mine()&&S.opts.world?S.opts.world():S.serverWorld));
+function officeSurface(){
+  const flat=S.place.is2d&&!S.stereoOn;
+  S.canvas=flat?S.paper:S.gl;
+  for(const cv of [S.paper,S.gl]){
+    cv.hidden=cv!==S.canvas;cv.className=cv.hidden?'':'of-canvas';
+  }
+  S.pointer?.cancelOrbit();S.pointer=S.pointers?.[flat?0:1];
+}
 function usePlace(id){
   if(S.place?.id===id)return;
+  if(id==='yacht'){
+    try{S.enableGL()}catch{S.opts.toast?.('The yacht needs WebGL. Try a browser with hardware acceleration.',true);if(S.place)return;id='classic'}
+  }
   // Another world: nothing is hidden behind a faded wall any more.
   S.veilRev=undefined;S.boards?.veil([]);
   S.place?.dispose();S.place=createWorld(id,{scene:S.scene,deck:S.world,name:()=>S?.opts.offices.find(o=>o.id===S.env)?.name||''});
-  S.root.style.background=S.place.background;S.root.dataset.world=id;S.place.common(S.commonR||10);
+  S.root.setAttribute('aria-label',S.place.name);S.root.style.background=S.place.background;S.root.dataset.world=id;S.root.dataset.mode=S.place.is2d?'2d':'3d';S.place.common(S.commonR||10);
+  if(S.world)S.world.visible=!S.place.is2d;
+  officeSurface();S.fit?.();S.hover=null;
+  const title=S.root.querySelector('.of-title');
+  if(title)title.innerHTML=id==='yacht'?`${icon('yacht',16)}<b>3D Yacht</b>`:`${icon('isoOffice',16)}<b>Isometric Office</b>`;
   const pick=S.root.querySelector('.of-world');pick.value=id;pick.hidden=!(mine()&&S.opts.setWorld);
   S.root.querySelector('.of-motion-row').hidden=S.place.sea===-Infinity;
   if(!S.placed)return;
@@ -721,6 +765,7 @@ function arrive(){
   if(r)S.pos.copy(r.door);else S.pos.set(at.x,at.y,at.z);
   S.floor=S.pos.y;S.target=S.follow=null;S.controller.reset(S.pos,heading);S.rig?.reset(S.pos,heading);
   if(S.worldLayout?.view)S.rig?.frame(S.worldLayout.view);
+  if(S.camera){const fov=S.worldLayout?.view?.fov||45;if(S.camera.fov!==fov){S.camera.fov=fov;S.camera.updateProjectionMatrix()}}
 }
 // Walls as the camera needs them: measured up from the deck I stand on.
 // Where what hides you is cut away (office-cutaway.js), the camera only keeps out of the world's solid masses.
@@ -808,14 +853,22 @@ function buildRooms(){
   S.devops?.rebuild(anchors.main);
   // E at a room's board opens the first card in the lane in front of you; at the main board, it takes you to it.
   S.interact?.unregisterWhere(id=>id.startsWith('board:'));
+  // A route can end parallel to the wall. In the studio, offer E along its
+  // full width and let closer interactions win when the player walks by.
+  const proximity=S.place.is2d?{anyAngle:true,priority:-1}:{};
+  const wallTarget=(a,spot)=>{
+    if(!S.place.is2d)return spot;
+    const along=THREE.MathUtils.clamp((S.pos.x-a.x)*a.nz-(S.pos.z-a.z)*a.nx,-a.width/2,a.width/2);
+    return {x:a.x+along*a.nz,z:a.z-along*a.nx,y:0};
+  };
   for(const a of anchors.rooms){
     const key=a.key,spot={x:a.x+a.nx*1.8,y:0,z:a.z+a.nz*1.8},tile=()=>S.boards?.tileNear(key,S.pos);
-    S.interact?.register({id:'board:'+key,position:()=>spot,radius:a.width/2+0.6,height:a.y-a.height/2-0.2,
+    S.interact?.register({id:'board:'+key,...proximity,position:()=>wallTarget(a,spot),radius:S.place.is2d?3.5:a.width/2+0.6,height:S.place.is2d?4.4:a.y-a.height/2-0.2,
       enabled:()=>!!tile(),label:()=>{const t=tile();return t?`Open #${t.number} ${t.title.length>28?t.title.slice(0,27)+'…':t.title}`:''},
       onInteract:()=>{const t=tile();if(t)S.boards.pick({near:true,tile:t})}});
   }
   const main=anchors.main,spot={x:main.x+main.nx*1.8,y:0,z:main.z+main.nz*1.8};
-  S.interact?.register({id:'board:main',position:()=>spot,radius:Math.max(3,(S.devops?.width()||main.width)/2+0.6),height:main.y-main.height/2-0.2,
+  S.interact?.register({id:'board:main',...proximity,position:()=>wallTarget(main,spot),radius:S.place.is2d?4.4:Math.max(3,(S.devops?.width()||main.width)/2+0.6),height:main.y-main.height/2-0.2,
     enabled:()=>!S.replay?.active,label:'Work on the DevOps board',onInteract:()=>S.devops?.focus()||false});
   S.meters?.rebuild(S.rooms,{commonRadius:S.commonR||10,roomD:ROOM_D});
 }
@@ -823,7 +876,7 @@ function buildRooms(){
 function meterMount(key){
   const all=S?.worldLayout?.meterAnchors?.();if(!all)return null;
   // The office meter stands beside the DevOps board, whose width follows the screen (office-devops.js).
-  if(key==null||key==='office')return S.worldLayout.mainWall&&S.devops?.width()?officeMeterMount(S.worldLayout.mainWall,S.devops.width()):all.main||all.office||null;
+  if(key==null||key==='office')return !S.place.is2d&&S.worldLayout.mainWall&&S.devops?.width()?officeMeterMount(S.worldLayout.mainWall,S.devops.width()):all.main||all.office||null;
   return all.rooms?.find(r=>r.key===key)||all[key]||null;
 }
 // The main board's feature wall: a freestanding wall on a plinth, with a planter at each end.
@@ -964,6 +1017,12 @@ function buildDesks(key,refresh=true){
   // Sessions seated at an AgentFlow agent's desk sit in the common area instead (buildSeats).
   const all=(S.live.get(key)||[]).filter(a=>a.role!=='conductor'||!S.chief?.figureFor(key)?.startsWith('af:'));
   const agents=all.filter(a=>!isSeated(a,S.afPlaced)).sort((a,b)=>Number(b.role==='conductor')-Number(a.role==='conductor'));
+  room.studioDesk=null;
+  if(S.place.is2d&&!agents.length){
+    const at=toWorld({...room.center,facing:room.facing},-2.4,-1.7);
+    room.studioDesk={t:'workstation',...at,w:2.8,d:1.18,h:.86};
+    room.boxes.push(officeBox(at.x,at.z,0,2.8,1.18,.86));
+  }
   const away=all.length-agents.length,cols=agents.length>8?4:3,sx=agents.length>8?2.6:3.2;
   room.note=agents.length?`${agents.length} ${agents.length===1?'agent':'agents'}`:away?`${away} at AgentFlow ${away===1?'desk':'desks'}`:'no agents running';
   roomLook(key);
@@ -1070,11 +1129,11 @@ function buildAgentflow(){
   const robots=items.filter(it=>it.kind==='agent');
   if(S.npc)items.push(...S.npc.orgGhosts(new Set(robots.map(it=>it.id))));
   S.org=orgField(items);g.add(S.org.group);for(const m of S.org.meshes)S.clickables.push(m);
-  const anchors=new Map();
+  const anchors=new Map();S.studioAnchors=anchors;S.studioChief=chiefId;S.studioSeated=new Set(seats.keys());
   // At tables everyone is close together: a name shows for the few nearest, and for what is hovered or open.
   const reach=seating?3.4:7;
-  for(const it of items){if(it.ghost)continue;const o=new THREE.Object3D();o.position.set(it.x,0,it.z);g.add(o);anchors.set(it.id,o);const a=afOf(it.id);
-    S.interact?.register({id:'af:'+it.id,object3D:o,radius:seating?1.5:it.kind==='team'?2.8:2.2,height:it.kind==='team'?1.6:1.9,label:()=>S.chief?.figureFor(S.meKey)==='af:'+it.id?'Talk to Chief of Staff':`${it.kind==='team'?'Visit':'Check on'} ${a.name}`,onInteract:()=>afOf(it.id)?showAf(it.id):false});
+  for(const it of items){if(it.ghost)continue;const o=new THREE.Object3D();o.position.set(it.x,0,it.z);g.add(o);anchors.set(it.id,o);o.userData.officeAgentId=it.id;const a=afOf(it.id);
+    S.interact?.register({id:'af:'+it.id,object3D:o,enabled:()=>!S.place.is2d||!S.studioSeated.has(it.id),radius:seating?1.5:it.kind==='team'?2.8:2.2,height:it.kind==='team'?1.6:1.9,label:()=>S.chief?.figureFor(S.meKey)==='af:'+it.id?'Talk to Chief of Staff':`${it.kind==='team'?'Visit':'Check on'} ${a.name}`,onInteract:()=>afOf(it.id)?showAf(it.id):false});
     label(o,`<button type="button" class="of-tag af" data-af-id="${esc(it.id)}">${esc(a.name)}</button>`,{y:it.kind==='team'?1.1:1.65*it.size,cls:'af click',show:()=>S.hover===it.id||S.panelFor?.id===it.id||!S.rig?.overview&&o.position.distanceTo(S.pos)<reach})}
   // Each table carries its team's name, and how many at it are being worked with or are waiting on someone.
   // E at a table, or a click on its name, opens its roster.
@@ -1192,10 +1251,10 @@ function upsertPerson(p,self=false){
     tagHeight(a);
     // E on yourself: offered for a few seconds once you stand still, and only when nothing else is in reach.
     if(self)S.interact?.register({id:'self-look',object3D:obj,self:true,radius:0.8,height:2.5,priority:-6,label:'Edit your look',
-      enabled:()=>{const still=performance.now()-(S.stillSince||0);return still>2500&&still<11000&&!S.lookEditor},
+      enabled:()=>{const still=performance.now()-(S.stillSince||0);return !S.place.is2d&&still>2500&&still<11000&&!S.lookEditor},
       onInteract:()=>{openLook();return {close:()=>S?.lookEditor?.close(),isOpen:()=>!!S?.lookEditor}}});
     if(!self)S.interact?.register({id:'person:'+p.key,object3D:obj,radius:2.4,height:2.6,priority:1,label:()=>`Wave at ${a.name}`,
-      onInteract:()=>{const q=obj.getWorldPosition(new THREE.Vector3()).setY(2.2).project(S.camera),r=S.stage.getBoundingClientRect();
+      onInteract:()=>{const v=obj.getWorldPosition(new THREE.Vector3()).setY(2.2),q=S.place.screenPoint?.(v)||v.project(S.camera),r=S.stage.getBoundingClientRect();
         if(!S.people.has(p.key))return false;
         openMenu(p.key,{clientX:r.left+(q.x+1)/2*r.width,clientY:r.top+(1-q.y)/2*r.height});return {close:closeMenu,isOpen:()=>!S.menu.hidden&&S.menu.dataset.key===p.key}}});
   }
@@ -1263,7 +1322,7 @@ function showEmote(key,k){
 
 // ---------- clicks, menus and the side panel ----------
 function hitAt(e){
-  if(!S.camera)return null;const r=S.renderer.domElement.getBoundingClientRect();
+  if(!S.camera)return null;if(S.place.is2d)return S.place.hit(e);const r=S.canvas.getBoundingClientRect();
   S.ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),S.camera);
   const board=S.replay?.active?null:S.boards?.hit(S.ray),meter=S.replay?.active?null:S.meters?.hit(S.ray),wall=S.replay?.active?null:S.devops?.hit(S.ray);
   for(const h of S.ray.intersectObjects(S.clickables,true)){
@@ -1296,7 +1355,7 @@ function cardTargetAt(e){
       agentOf(name.dataset.member,name.dataset.agent)?.seat?.agent);
     if(target)return {...target,x:box.left+box.width/2,y:box.top};
   }
-  if(el!==S.renderer.domElement&&!el?.closest('.of-labels'))return null;
+  if(el!==S.canvas&&!el?.closest('.of-labels'))return null;
   const hit=hitAt(e);
   if(hit?.kind==='devops')return null;
   if(hit?.board?.column&&hit.board.near)return {type:'column',id:hit.board.column.id,name:hit.board.column.name};
@@ -1317,8 +1376,16 @@ function cardTargetAt(e){
 function pick(e){
   if(S.decor?.pointer(e))return;
   const hit=hitAt(e);closeMenu();if(!hit)return;
-  if(S.replay?.active){if(hit.point)S.target=new THREE.Vector3(hit.point.x,0,hit.point.z);return}
-  if(S.voice?.pick(S.ray))return;
+  if(S.replay?.active){if(hit.point)goTo(hit.point.x,hit.point.z);return}
+  if(S.place.is2d){
+    if(hit.kind==='share'){S.voice.openShare();return}
+    if(hit.kind==='prop'){S.place.prop(hit.id);return}
+    if(hit.kind==='mirror'){openLook();return}
+    if(hit.kind==='gauge'){S.meters?.openByKey(hit.id);return}
+    if(hit.board&&!hit.board.tile){S.devops.focus();return}
+    if(!hit.kind&&!hit.board){goTo(hit.point.x,hit.point.z);return}
+  }
+  if(!S.place.is2d&&S.voice?.pick(S.ray))return;
   if(hit.kind==='meter'){if(S.meters?.pick(hit.meter))return;S.follow=null;S.target=new THREE.Vector3(hit.point.x,0,hit.point.z);return}
   if(hit.kind==='devops'){S.devops.focus();return}
   if(S.boards?.pick(hit.board))return;
@@ -1405,7 +1472,7 @@ function onClick(e){
   const dr=e.target.closest('.of-labels [data-door]');if(dr){goDoor(S.doorSpots?.find(x=>x.portal.env===dr.dataset.door)?.portal);return}
   const b=e.target.closest('[data-of]');if(!b)return;
   const key=S.menu.dataset.key;
-  ({close:closeOffice,connect:()=>connectAgents(b),zoomIn:()=>S.rig?.zoomBy(1/1.2),zoomOut:()=>S.rig?.zoomBy(1.2),overview:toggleOverview,stereo:()=>toggleStereo(),controls:toggleControls,closePanel,closeMeter:()=>S.meters?.close(),
+  ({close:closeOffice,connect:()=>connectAgents(b),zoomIn:()=>zoomBy(1/1.2),zoomOut:()=>zoomBy(1.2),overview:toggleOverview,stereo:()=>toggleStereo(),controls:toggleControls,closePanel,closeMeter:()=>S.meters?.close(),
     chief:()=>S.panelFor?.type==='chief'?closePanel():openChief(true),
     look:openLook,goto:()=>S.travel?.toggle(),map:()=>S.travel?.toggleMap(),
     wave(){emote('wave');closeMenu()},
@@ -1482,7 +1549,7 @@ function refreshPanel(){
       const card=a.seat?.card,same=S.env===S.opts.current&&S.opts.overlays?.card,cards=same?store.db?.devops?.cards||[]:[];
       const hit=card&&(cards.find(c=>c.number===card.number&&c.title===card.title)||cards.find(c=>c.number===card.number));
       html=agentGlance({private:!!a.private,title:a.title||v.name,status:a.status,statusLabel:STATUS[a.status],
-        model:a.model?`${v.name} · ${a.model}`:v.name,host:a.hostLabel||a.host,repo:a.repo?.slug||a.repo?.name,
+        model:a.model&&a.model!==v.name?`${v.name} · ${a.model}`:v.name,host:a.hostLabel||a.host,repo:a.repo?.slug||a.repo?.name,
         project:(a.projects||[]).join(', '),desk:deskOf(a),cardNumber:card?.number,cardTitle:card?.title,cardId:hit?.id,
         subs:a.children?.length?String(a.children.length):'',subsTip:a.children?.map(c=>c.title||VENDOR[c.vendor]?.name).filter(Boolean).join(', ')||'Also running',
         owner:owner?.name,mine:!!a.mine,prompt,result:a.private?'':answerHtml(ans,a),steer:!!a.mine});
@@ -1557,6 +1624,8 @@ function onKey(e){
   if(e.key==='Escape'&&S.stereoOn){e.preventDefault();toggleStereo(false);return}
   if(e.key==='Escape'){
     e.preventDefault();e.stopPropagation();
+    const tools=S.root.querySelector('.of-tools-toggle[aria-expanded="true"]');
+    if(tools){tools.setAttribute('aria-expanded','false');tools.focus();return}
     if(S.composer?.escape(e.target))return;
     if(S.threads?.escape(e.target))return;
     if(S.travel?.escape())return;
@@ -1590,6 +1659,7 @@ function onKey(e){
   if(S.threads?.key(e))return; // Y: your threads
   if(S.voice?.keyDown(e)){e.preventDefault();return} // M mute, hold V to talk
   if(S.input.keyDown(e.code,performance.now(),e.repeat,S.controller.jump)){e.preventDefault();return}
+  if(S.place.is2d&&['+','=','-'].includes(k)){e.preventDefault();zoomBy(k==='-'?1.2:1/1.2);return}
   if(k==='e'){e.preventDefault();if(!e.repeat&&!S.replay?.active)S.interact?.trigger();return}
   if(['z','c','f','o','?'].includes(k)){
     e.preventDefault();
@@ -1641,10 +1711,10 @@ function frame(dt,t,delta){
   const gamepad=Array.prototype.find.call(pads,pad=>pad?.connected&&pad.mapping==='standard');
   const input=S.input.sample(gamepad,controller.jump);if(!paused&&!replay)S.interact?.gamepad(gamepad);
   const {right,forward,orbitX,orbitY}=input,steering=!!(right||forward);
-  if(orbitX||orbitY)S.rig.rotate(-orbitX*2.6*dt,orbitY*1.9*dt);
+  if(orbitX||orbitY){if(S.place.is2d)S.place.pan(-orbitX*500*dt,-orbitY*500*dt);else S.rig.rotate(-orbitX*2.6*dt,orbitY*1.9*dt)}
 
   const c=Math.cos(yaw),s=Math.sin(yaw);
-  let x=right*c-forward*s,z=-right*s-forward*c;
+  let x=S.place.is2d?(right-forward)*0.7071:right*c-forward*s,z=S.place.is2d?(-right-forward)*0.7071:-right*s-forward*c;
   let fast=false;
   if(steering){S.follow=null;S.target=null;S.route=null}
   else{
@@ -1713,14 +1783,14 @@ function frame(dt,t,delta){
   S.activity?.tick(animation.dt,animation.t);
   S.decor?.frame();
   if(S.reactions)for(const c of S.clickables){const u=c.userData;if(u.kind==='agent'&&u.mascot)S.reactions.apply(u.member+'|'+u.id,u.mascot,animation.t)}
-  if(!paused){
+  if(!paused&&!S.place.is2d){
     // The camera works as if my deck were the ground, then rides up to it; the overview frames the whole world.
     S.rig.update(dt,rigPos.set(S.pos.x,S.pos.y-S.floor,S.pos.z),player.heading,player.vx,player.vz,cameraWalls(),overviewRadius(),
       {held:S.pointer.orbiting||S.pointer.grabbing||!!(orbitX||orbitY),align:!steering||(forward>0&&Math.abs(right)<0.1),through:!!S.place.cutaway});
     S.ov+=((S.rig.overview?1:0)-S.ov)*Math.min(1,dt*9);
     S.camera.position.x+=S.place.center.x*S.ov;S.camera.position.y+=S.floor*(1-S.ov);S.camera.position.z+=S.place.center.z*S.ov;
   }
-  S.place.update(t,dt,{camera:S.camera,motion:S.motion});
+  S.place.update(animation.t,dt,{camera:S.camera,motion:S.motion,pos:S.pos,canvas:S.paper,overview:S.rig.overview,state:S});
   // A world that fades the wall the camera is behind hides the room boards on it too.
   if(S.place.veilRev!==undefined&&S.place.veilRev!==S.veilRev){S.veilRev=S.place.veilRev;S.boards?.veil(S.place.veiled)}
   // What stands between the camera and me is cut away (the overview and a focused board see everything as it is).
@@ -1729,7 +1799,14 @@ function frame(dt,t,delta){
   if(!replay)S.boards?.frame(S.labelList);
   S.meters?.frame();
   // The look editor covers the office: nothing to draw under it.
-  if(!S.lookEditor){if(!(S.stereoOn&&S.display3d.render(S.scene,S.camera,S.camera.position.distanceTo(chest)))){S.renderer.render(S.scene,S.camera);if(!S.stereoOn)S.devops?.render()}if(!document.hidden)paceFigures(delta)}
+  if(!S.lookEditor){
+    if(!S.place.is2d||S.stereoOn){
+      const focus=S.place.is2d?26:S.camera.position.distanceTo(chest);
+      if(!(S.stereoOn&&S.display3d.render(S.scene,S.camera,focus)))S.renderer.render(S.scene,S.camera);
+    }
+    if(!S.stereoOn)S.devops?.render();
+    if(!document.hidden)paceFigures(delta);
+  }
   if(!replay)S.interact?.update();
   S.voice?.frame(dt);
   S.travel?.frame(t);
@@ -1744,7 +1821,20 @@ function placeLabels(){
     // A thread hovered in your threads sidebar (office-threads.js): its agent's name tag shows, lit, wherever you are.
     const lit=!!hl&&l.obj.userData?.kind==='agent'&&l.obj.userData.member===S.meKey&&l.obj.userData.id===hl&&l===l.obj.userData.tag;
     if(lit!==!!l.lit){l.lit=lit;l.el.classList.toggle('of-hl',lit)}
-    l.obj.getWorldPosition(p);const far=!lit&&((l.near&&!(over&&PLAN_TAG.test(l.cls))&&p.distanceTo(S.pos)>l.near)||(l.show&&!l.show())||(target===l.obj&&NAME_TAG.test(l.cls)));p.y+=l.y;p.project(S.camera);
+    l.obj.getWorldPosition(p);const far=!lit&&((l.near&&!(over&&PLAN_TAG.test(l.cls))&&p.distanceTo(S.pos)>l.near)||(l.show&&!l.show())||(target===l.obj&&NAME_TAG.test(l.cls)));p.y+=l.y;
+    if(S.place.is2d){
+      // Departing NPCs can still emote while the shared simulation fades them out.
+      // Only keep labels with a visible counterpart in the studio.
+      const u=l.obj.userData;
+      const visible=u.kind==='af'?S.afPeople?.includes(l.obj):u.kind==='agent'?S.clickables.includes(l.obj):!S.studioSeated?.has(u.officeAgentId);
+      const transient=visible&&/bubble|npc-say|emote/.test(l.cls);
+      const selected=lit||S.hover&&(l.obj.userData?.id===S.hover||l.obj.userData.officeAgentId===S.hover);
+      if(!transient&&!selected&&!(over&&l.cls.includes('room'))&&!l.cls.includes('portal')){
+        if(!l.hidden){l.el.style.display='none';l.hidden=true}continue;
+      }
+      if(selected)p.y+=.55;
+      const q=S.place.screenPoint(p);p.set(q.x,q.y,q.z);
+    }else p.project(S.camera);
     const off=far||p.z>1||p.x<-1.2||p.x>1.2||p.y<-1.2||p.y>1.2;
     if(off){if(!l.hidden){l.el.style.display='none';l.hidden=true}continue}
     if(l.hidden){l.el.style.display='';l.hidden=false}

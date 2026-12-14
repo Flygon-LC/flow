@@ -550,6 +550,8 @@ export function createVoice(o){
   return {
     event,layout,frame,keyDown,keyUp,
     get walls(){return V.walls},
+    speaking:key=>!!V.rings.get(key)?.visible,
+    studioScreen:()=>sharer()&&V.screenVideo?.readyState>=2?V.screenVideo:null,openShare:openFull,
     // Is (x, z) inside the meeting room? (a Chief of Staff waits at its desk while its person is in a meeting)
     inMeeting:(x,z)=>!!roomAt(V.anchors,x,z),
     escape:()=>{if(V.confirm){V.confirm=null;paint();return true}if(V.settings){toggleSettings();return true}return closeFull()},

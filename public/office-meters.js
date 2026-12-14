@@ -227,7 +227,7 @@ export function createOfficeMeters({world,root,label,unlabel,env,position,member
       });
     }
   }
-  return {rebuild,frame,invalidate(){dirty=true},hit,pick(h){if(!h?.near||!h.screen)return false;open(h.screen);return true},use,close,isOpen:()=>openKey!=null,dispose(){
+  return {rebuild,frame,openByKey(key){if(screens.has(key))open(screens.get(key))},invalidate(){dirty=true},hit,pick(h){if(!h?.near||!h.screen)return false;open(h.screen);return true},use,close,isOpen:()=>openKey!=null,dispose(){
     unsubscribe();close();popup.remove();
     currentInteract()?.unregisterWhere?.(id=>String(id).startsWith('meter:'));
     for(const s of screens.values())disposeScreen(s);screens.clear();bezelMat.dispose();

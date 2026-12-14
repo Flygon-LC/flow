@@ -149,8 +149,8 @@ function drawNear(board){
 // opts: {env, world (the group boards hang in), camera, position() (the viewer's feet),
 //        agents() (AgentFlow agents with their card queues), openCard(id), seatCard(label) (the card a seated
 //        session works on, for its name tag)}
-export function createOfficeBoards({env,world,camera,position,agents,openCard,seatCard}){
-  let dirty=true,wake=null,carrying=new Map(),visibleNumbers=new Set();
+export function createOfficeBoards({env,world,camera,position,agents,openCard,seatCard,studio=()=>false}){
+  let dirty=true,wake=null,carrying=new Map(),visibleNumbers=new Set(),wallLanes=[];
   const boards=new Map(),badges=new Map();
   let showing=true,veiled=new Set();
   const show=()=>{for(const [key,b] of boards)b.anchor.visible=showing&&!veiled.has(key)};
@@ -176,6 +176,8 @@ export function createOfficeBoards({env,world,camera,position,agents,openCard,se
     const queued=new Map();
     for(const a of roster)if(a.status!=='retired')for(const id of a.cards||a.boardCards||[]){if(!queued.has(id))queued.set(id,[]);queued.get(id).push(a)}
     const tile=card=>officeCardTile(card,projects,{names:people,agents:queued.get(card.id)||[]});
+    // The small 2D wall only needs card counts, using the same visibility and snooze rules as room boards.
+    wallLanes=boardLanes(visible,{columns:['requests','doing','uat','blocked','done'],now}).map(l=>l.total);
     for(const board of boards.values()){
       const member={...board.member,personIds:refs.get(board)};
       const lanes=boardLanes(visible,{columns:ROOM_COLUMNS,member,limit:LIMIT,now});
@@ -206,7 +208,7 @@ export function createOfficeBoards({env,world,camera,position,agents,openCard,se
   }
   function frame(labels){
     refresh();
-    for(const board of boards.values()){
+    if(!studio())for(const board of boards.values()){
       const d=board.anchor.getWorldPosition(projected).distanceTo(camera.position);
       if(board.far?d<board.farAt*0.9:d>board.farAt)board.far=!board.far;
       drawBoard(board);
@@ -230,7 +232,19 @@ export function createOfficeBoards({env,world,camera,position,agents,openCard,se
   }
   // The card E opens at a board: the first card in the lane in front of you, else in the nearest lane with cards.
   function tileNear(key,pos){
-    const board=boards.get(key);if(!board||board.far)return null;
+    const board=boards.get(key);if(!board)return null;
+    if(studio()){
+      // The two wings face opposite ways on screen. Both read from left to right.
+      const lanes=board.view?.lanes||[],p=board.anchor.position;
+      const at=((pos.x-p.x)-(pos.z-p.z))/8.7+.5;
+      let nearest=null,dist=Infinity;
+      for(const [i,l] of lanes.entries()){
+        const d=Math.abs(at-(i+.5)/lanes.length);
+        if(l.tiles.length&&d<dist){dist=d;nearest=l.tiles[0]}
+      }
+      return nearest;
+    }
+    if(board.far)return null;
     const x=(board.anchor.worldToLocal(projected.set(pos.x,board.anchor.position.y,pos.z)).x+board.W/200)*100;
     let best=null,gap=Infinity;
     for(const c of board.columns)if(c.tiles.length){const d=x<c.x?c.x-x:x>c.x+c.w?x-c.x-c.w:0;if(d<gap){gap=d;best=c.tiles[0]}}
@@ -245,7 +259,7 @@ export function createOfficeBoards({env,world,camera,position,agents,openCard,se
     world.worldToLocal(p);const yaw=Math.atan2(f.x,f.z);
     return {x:p.x+Math.sin(yaw)*1.6,z:p.z+Math.cos(yaw)*1.6,yaw};
   }
-  return {hit,pick,rebuild,frame,tileNear,spot,invalidate(){dirty=true},setVisible(value){showing=value;show()},
+  return {hit,pick,rebuild,frame,tileNear,spot,wallLanes:()=>showing?wallLanes:[],viewFor:key=>showing?boards.get(key)?.view:null,invalidate(){dirty=true},setVisible(value){showing=value;show()},
     // Boards (by member key) the camera is behind: a world that fades their wall hides them with it.
     veil(keys){veiled=new Set(keys||[]);show()},
     dispose(){unsubscribe();for(const b of boards.values())disposeBoard(b);boards.clear();for(const b of badges.values())b.remove()}};

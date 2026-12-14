@@ -14,7 +14,7 @@ import {classicLayout,toWorld,roomMeterMount,officeMeterMount,ROOM_W,ROOM_D,WALL
 import {orgTeams,seatTables,TABLE} from './office-tables-core.js';
 export {ROOM_W,ROOM_D};
 
-export const WORLDS=[{id:'classic',name:'🏢 Office'},{id:'yacht',name:'🛥️ Yacht'}];
+export const WORLDS=[{id:'classic',name:'🏢 Isometric Office'},{id:'yacht',name:'🛥️ 3D Yacht'}];
 export const DEFAULT_WORLD='classic';
 export const worldId=v=>WORLDS.some(w=>w.id===v)?v:DEFAULT_WORLD;
 export const BODY=0.38;
@@ -70,6 +70,8 @@ export function classicWorld(members,opts={}){
   const walls=layout.walls.map(w=>Object.assign(wallBox(w.x,w.z,w.yaw,w.w,w.d,w.h,0,w.kind),{cam:w.cam}));
   const inside=(x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ;
   const world={...layout,id:'classic',rooms:layout.rooms.map(r=>({...r,y:0})),walls,plain:layout.walls,sea:-Infinity,
+    // Crisp 45-degree SE -> NW isometric diorama angle (PerspectiveCamera so Leia SR / Odyssey 3D works natively).
+    view:{zoom:17.5,pitch:0.615,yaw:Math.PI/4,fov:28},
     // What the scenery is built from: when this is the same, nothing moved.
     sig:JSON.stringify([String(opts.name||''),layout.halfWidth,layout.coreDepth,layout.rooms.map(r=>[r.x,r.z]),layout.bays.map(x=>x.type),layout.pods.map(p=>[p.id,p.name,p.x,p.z,p.w,p.d,p.tables.map(t=>t.seats)])]),
     ground:(x,z)=>Number.isFinite(x)&&Number.isFinite(z)&&inside(x,z)?0:null,open:()=>false,respawn:()=>({...spawn})};
