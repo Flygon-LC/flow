@@ -1,0 +1,85 @@
+/* OneSky uses the same dialog, brand tokens and keyboard focus as the detail editors. */
+.sky-launch,.sky-quick button,.sky-mic,.sky-go,.sky-row,.sky-more,.sky-primary,.sky-foot button,.sky-back,.sky-inline{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:none;color:var(--accent);font-size:12px;font-weight:600;border-radius:6px}
+.sky-launch{flex:none;height:28px;padding:0 9px;margin:0 6px;background:var(--accent-2);border:1px solid color-mix(in srgb,var(--accent-line) 46%,white)}
+.sky-launch:hover,.sky-mic:hover:not(:disabled){background:var(--flygon-light)}
+.sky-launch .i,.sky-mark .i{stroke-width:2.4}
+@media(max-width:920px){
+  .sky-launch{padding:0;width:30px;margin:0 3px}
+  .sky-launch span{display:none}
+}
+@media(max-width:700px){
+  #top:has(.sky-launch){height:auto;padding-inline:5px;flex-wrap:wrap;row-gap:0}
+  #top:has(.sky-launch) :is(.logo,.sp){display:none}
+  #top:has(.sky-launch) .tabs{min-width:0;flex:1;margin:0}
+  #top:has(.sky-launch) .tab-w{flex:1;min-height:38px}
+  #top:has(.sky-launch) .tab{flex:1;justify-content:center;padding-inline:5px;gap:4px}
+  #top:has(.sky-launch) .ctx{order:1;flex:0 0 100%;padding:0;height:34px;overflow-x:auto;scrollbar-width:thin;border:0;border-top:1px solid var(--line)}
+}
+@media(max-width:540px){
+  #top:has(.sky-launch) .tab{font-size:0;gap:0}
+  #top:has(.sky-launch) .tab .i{width:18px;height:18px}
+  #top:has(.sky-launch) .dot{margin-inline:4px}
+}
+@media(min-width:360px) and (max-width:540px){
+  .sky-launch{width:auto;padding:0 7px}
+  .sky-launch span{display:inline}
+}
+dialog.sky-modal{--offset:clamp(12px,40dvh - 160px,22dvh);margin:var(--offset) auto auto;width:min(560px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - var(--offset) - 12px);border-radius:14px}
+.sky-modal [hidden]{display:none}
+.sky-modal .modal-body{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sky-head,.sky-field,.sky-foot,.sky-buttons,.sky-quick,.sky-commands{display:flex;align-items:center;gap:8px}
+.sky-head{padding:16px 18px 12px}
+.sky-head strong{font-size:16px;letter-spacing:-.3px}
+.sky-mark{display:grid;place-items:center;width:30px;height:30px;flex:none;background:var(--accent);color:white;border-radius:9px}
+.sky-env{font-size:12px;margin-left:4px;padding-left:12px;border-left:1px solid var(--line2);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sky-head .ib{margin-left:auto}
+.sky-compose{padding:0 18px}
+.sky-field{border:1px solid var(--line2);border-radius:9px;padding:6px 7px 6px 12px;gap:5px}
+.sky-field:focus-within{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-2)}
+.sky-field input{min-width:0;flex:1;border:0;outline:none;box-shadow:none;padding:0;height:32px;font-size:14px;background:transparent}
+.sky-mic,.sky-go{flex:none;width:32px;height:32px}
+.sky-go,.sky-primary{background:var(--accent);color:white}
+.sky-go:hover:not(:disabled),.txt.sky-primary:hover{background:var(--ink)}
+.sky-modal button:disabled{cursor:default;color:var(--muted);background:var(--bg)}
+.sky-mic[aria-pressed=true]{background:var(--primary);color:white;animation:sky-listen 1.4s ease-in-out infinite}
+@keyframes sky-listen{50%{box-shadow:0 0 0 4px #a8524c33}}
+@media(prefers-reduced-motion:reduce){.sky-mic[aria-pressed=true]{animation:none}}
+#sky-voice,.sky-office{font-size:11.5px;color:var(--muted);margin:7px 0 0;line-height:1.45}
+.sky-office{padding:0 18px}
+.sky-work{padding:10px 18px 17px;min-height:100px;overflow-y:auto;scrollbar-width:thin;flex:1 1 auto;max-height:min(64dvh,540px);overflow-wrap:anywhere}
+.sky-work h2{font-size:17px;margin:12px 0 2px}
+.sky-work h3{font-size:11px;font-weight:650;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;margin:14px 0 4px}
+.sky-work p,.sky-work ol{margin:6px 0 12px;color:var(--muted);line-height:1.55}
+.sky-work ol{padding-left:20px}
+.sky-work li+li{margin-top:6px}
+.sky-work [role=alert]{color:var(--danger)}
+.sky-quick,.sky-commands{gap:6px;flex-wrap:wrap}
+.sky-quick button{padding:0 9px;height:32px;flex:auto;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.sky-row,.sky-more{width:100%;justify-content:flex-start;gap:10px;text-align:left;padding:9px 8px;font-size:13px;color:var(--ink);font-weight:500}
+.sky-row .i{flex:none;color:var(--accent)}
+.sky-row .i:last-child{margin-left:auto;color:var(--muted)}
+.sky-row small{display:block;color:var(--muted);font-size:11.5px;font-weight:400;margin-top:2px}
+.sky-more,.sky-back{font-size:12px;color:var(--accent);font-weight:600;padding:7px 8px}
+.sky-quick button:hover,.sky-row:hover,.sky-more:hover,.sky-foot button:hover,.sky-back:hover{background:var(--accent-2)}
+.sky-work label{display:block;color:var(--muted);font-size:12px;font-weight:600;margin-top:12px}
+.sky-work label input{display:block;width:100%;height:36px;margin-top:4px;border:1px solid var(--line2);border-radius:6px;padding:0 9px;font-size:14px;font-weight:400;color:var(--ink);background:white}
+.sky-foot{justify-content:space-between;gap:4px;padding:10px 12px;background:var(--bg);border-top:1px solid var(--line)}
+.sky-foot button{padding:7px 8px}
+.sky-foot button:first-child{color:var(--muted)}
+.sky-buttons{justify-content:flex-end;margin-top:14px}
+.sky-primary{height:34px;padding:0 14px}
+.sky-work a,.sky-inline{color:var(--accent);text-decoration:underline;text-underline-offset:2px;font-size:inherit;padding:0}
+.sky-work blockquote{margin:10px 0;padding:10px 14px;border-left:3px solid var(--accent-line);background:var(--accent-2);white-space:pre-wrap}
+.sky-context{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:12px 0;padding:12px;background:var(--bg);border-radius:6px;font-size:12px}
+.sky-context dt{color:var(--muted)}
+.sky-context dd{margin:0;font-family:monospace;user-select:all}
+@media(max-width:520px){
+  .sky-field input,.sky-work label input{font-size:16px}
+  .sky-head,.sky-compose,.sky-work{padding-inline:13px}
+  .sky-mic,.sky-go{width:36px;height:36px}
+  .sky-row,.sky-foot button,.sky-quick button,.sky-primary{min-height:38px}
+  .sky-foot{padding:7px}
+  .sky-foot button{padding:5px;gap:4px;font-size:11.5px}
+  .sky-context{grid-template-columns:1fr;gap:3px}
+}

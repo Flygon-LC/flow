@@ -4,8 +4,8 @@ import {store,chart,change,checkpoint,commit,snapshot,step,save,validChart,valid
 import * as tl from './timeline.js';
 import * as dv from './devops.js';
 import * as af from './agentflow.js';
-import {openCardsFor} from './devops-core.js';
-import {peopleOf} from './agentflow-core.js';
+import {openCardsFor,newCard} from './devops-core.js';
+import {peopleOf,newAgent,newWorkflow,newStep} from './agentflow-core.js';
 import {swap,busy,unskeletonize,panel,panelReset,popOut,fadeIn} from './motion.js';
 import {TABS,parseHash,hashFor,clampRatio,openSplit,closePane,clickTab,revealTab,cleanSplit,NARROW,DIVIDER} from './split-core.js';
 import {logoMark} from './logo-mark.js';
@@ -14,7 +14,8 @@ import {startOpidPhotos,photosMaybe,linkCard} from './opid-photos.js';
 import {findLinkPrompt,matchesLinkEmail} from './opid-prompt-core.js';
 import {startInbox} from './inbox.js';
 import {startSync,synced,currentEnv,switchEnvironment} from './sync.js';
-import {startChat,sendRecord,chatAvailable,chatRendered} from './chat.js';
+import {startChat,sendRecord,chatAvailable,chatRendered,openChat} from './chat.js';
+import {openOneSky} from './onesky.js';
 import {localTarget,refFromSearch,validRef} from './chat-core.js';
 import {loadDevlog} from './devlog.js';
 import {matches,keyLabel} from './shortcuts.js';
@@ -64,6 +65,7 @@ let tab=split.tabs?split.tabs[0]:startHash.tab,selected=null,connecting=false,so
 let view={x:40,y:40,z:1},drag=null,statusState='ok',statusText='Saved';
 const tools=[],edited=new WeakSet();
 let stripOff=localStorage.getItem('org-chart-studio-strip')==='off';
+let workspaceReady=false;
 
 
 // ---------- top bar ----------
@@ -87,6 +89,7 @@ function renderTop(){
   $('#top').innerHTML=`<span class="logo" data-tip="${esc(instanceName)}">${instanceLogo?`<img src="${esc(instanceLogo)}" alt="" width="20" height="20">`:logoMark(20)}</span>
     <nav class="tabs" role="tablist"${isSplit()?' aria-multiselectable="true"':''}>${tabBtn('chart','network','MindMap')}${tabBtn('timeline','gantt','Timeline')}${tabBtn('devops','branch','DevOps')}${tabBtn('agentflow','bot','AgentFlow')}</nav>
     <div class="ctx">${ctx}</div><span class="sp"></span>
+    ${workspaceReady&&sessionUser()?`<button type="button" class="sky-launch" data-act="onesky" aria-label="OneSky" aria-haspopup="dialog" data-tip="OneSky · Voice and text commands" data-key="${esc(keyLabel('global.onesky'))}">${icon('waveform',16)}<span>OneSky</span></button>`:''}
     ${ib('save','Save\nTo this computer and the Flygon cloud',{key:keyLabel('global.save'),attrs:'data-act="saveNow"'})}${ib('open','Load a save',{cls:loadPop?'on':'',attrs:'data-act="load"'})}
     <span id="status" class="dot ${statusState}" data-tip="${esc(statusText)}" role="status" aria-label="${esc(statusText)}"></span>
     ${accountHtml()}`;
@@ -236,7 +239,7 @@ $('#top').addEventListener('click',e=>{
   if(b.dataset.tl)return tl.action(b.dataset.tl,b);
   ({rename(){renaming=true;renderTop();const i=$('#chartName');i.focus();i.select()},
     new(){change(()=>{const c={id:uid(),name:'Untitled mind map',nodes:[],edges:[]};store.db.charts.push(c);store.db.active=c.id;selected=null});fit()},
-    saveNow,load:()=>loadPop?closeLoad():openLoad(b),
+    saveNow,load:()=>loadPop?closeLoad():openLoad(b),onesky:()=>launchOneSky(b),
     dropChart(){ask(`Delete "${chart().name}"?
 You can undo this.`,{ok:'Delete',danger:true}).then(ok=>{if(ok){change(()=>{store.db.charts=store.db.charts.filter(c=>c.id!==store.db.active);store.db.active=store.db.charts[0].id;selected=null});fit()}})},
   })[b.dataset.act]?.();
@@ -352,11 +355,11 @@ const renderZoom=()=>{$('#zoom').innerHTML=ib('minus','Zoom out',{key:keyLabel('
   +'<i class="sep"></i>'+ib('info','Solid arrow: ownership, labelled with %\n? = percentage not specified\nDotted line: grouping only, no ownership\nA brainstorm, not a verified legal structure',{label:'Legend',attrs:'data-tip-pos="top"'});};renderZoom();
 $('#zoom').addEventListener('click',e=>{const z=e.target.closest('[data-z]')?.dataset.z;if(z==='out')zoom(1/1.2);if(z==='in')zoom(1.2);if(z==='fit')fit();if(z==='reset')zoom(1/view.z)});
 
-function addNode(type='entity',at){
+function addNode(type='entity',at,name){
   const cv=$('#canvas'),[w,h]=KINDS[type].size;
   let x=snap(at?at.x:(cv.clientWidth/2-view.x)/view.z-w/2),y=snap(at?at.y:(cv.clientHeight/2-view.y)/view.z-h/2);
   while(chart().nodes.some(n=>n.x===x&&n.y===y)){x+=GRID*2;y+=GRID*2}
-  change(()=>{const n={id:uid(),name:`New ${type==='area'?'area':type}`,type,x,y,notes:''};chart().nodes.push(n);selected=n.id});
+  change(()=>{const n={id:uid(),name:name||`New ${type==='area'?'area':type}`,type,x,y,notes:''};chart().nodes.push(n);selected=n.id});
   const i=$('#name');i?.focus();i?.select();
 }
 function duplicate(){
@@ -779,6 +782,7 @@ pane.addEventListener('keydown',e=>{if(tab==='timeline')tl.inspectorKey(e);if(ta
 const ADD={'chart.addEntity':'entity','chart.addPerson':'person','chart.addArea':'area','chart.addNote':'note'};
 document.addEventListener('keydown',e=>{
   const typing=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+  if(matches(e,'global.onesky')&&workspaceReady&&sessionUser()&&!e.isComposing){e.preventDefault();launchOneSky($('#top .sky-launch'));return}
   if(matches(e,'global.save')){e.preventDefault();saveNow();return}
   if(e.key==='Escape'&&loadPop){closeLoad();return}
   if(!typing&&matches(e,'global.undo')){e.preventDefault();step(-1);return}
@@ -844,6 +848,7 @@ tl.mount({rerender:render,toast,openCard:id=>toDevops(()=>dv.focus({cardId:id}))
 dv.mount({rerender:render,paintLinkPrompt,openItem:id=>toTimeline(()=>tl.focus({itemId:id})),openAgent:id=>toAgentflow(()=>af.focus({agentId:id})),toast,chat:{on:chatAvailable,send:id=>sendRecord('card',id)}});
 // AgentFlow agents and workflows link to cards and timeline items.
 af.mount({rerender:render,toast,paintLinkPrompt,officeOverlays:{
+  oneSky:launchOneSky,
   card:dv.openCardModal,item:tl.openItemModal,projects:tl.openProjectsModal,agent:af.openAgentModal,queue:af.openQueueModal,
   leaveForAgent:id=>toAgentflow(()=>af.focus({agentId:id})),
 },openCard:id=>toDevops(()=>dv.focus({cardId:id})),openQueue:id=>toDevops(()=>dv.focus({agent:id})),openItem:id=>toTimeline(()=>tl.focus({itemId:id}))});
@@ -876,14 +881,59 @@ async function openRef(ref,open=null){
   if(ref.kind==='card'){toDevops(()=>dv.focus({cardId:id}));return}
   openNode(id);
 }
-function openNode(id){
-  const c=store.db.charts.find(x=>x.nodes.some(n=>n.id===id));if(!c){toast(NOT_HERE,true);return}
+function openNode(id,chartId){
+  const c=store.db.charts.find(x=>(!chartId||x.id===chartId)&&x.nodes.some(n=>n.id===id));if(!c){toast(NOT_HERE,true);return}
   if(isSplit())reveal('chart');else if(!isOpen('chart')){history.pushState(null,'',location.pathname);setTab('chart')}
   if(store.db.active!==c.id){store.db.active=c.id;save()}
   selected=id;connecting=false;source=null;render();
   // Centre the card once the MindMap is laid out (a tab change may still be animating).
   const centre=()=>{const n=node(id),cv=$('#canvas');if(!n||!cv.clientWidth)return;fitted=true;const r=rect(n);view.x=cv.clientWidth/2-(r.x+r.w/2)*view.z;view.y=cv.clientHeight/2-(r.y+r.h/2)*view.z;renderCanvas();cardEl(id)?.focus({preventScroll:true})};
   requestAnimationFrame(()=>requestAnimationFrame(centre));setTimeout(centre,260);
+}
+// OneSky uses the same tabs, editors, store, undo and sync as a manual action.
+// A reviewed creation starts unassigned, independent of the board's current filters.
+function launchOneSky(from){
+  if(!workspaceReady||!sessionUser()||document.querySelector('dialog[open],.acct-gate,.first-run'))return;
+  if(loadPop)closeLoad();
+  hideTip();
+  openOneSky({from,run:runOneSky,toast,chat:chatAvailable(),office:af.officeOpen()});
+}
+function runOneSky(action){
+  const {record,id,kind,title,date,chartId}=action,view=action.view?.id;
+  if(view==='office'){
+    if(!af.officeOpen()){toAgentflow(()=>{});af.openOfficeLink()}
+    return;
+  }
+  if(af.officeOpen())af.closeOffice();
+  if(action.type==='create'){
+    if(record==='node'){
+      if(isSplit())reveal('chart');else if(tab!=='chart'){history.pushState(null,'',location.pathname);setTab('chart')}
+      render();if(!fitted)fit();
+      addNode(kind,null,title);
+    }else if(record==='item'){
+      toTimeline(()=>tl.focus({projects:[],view:date?'gantt':'board'}));
+      tl.add({kind,title,start:date,projects:[]});
+    }else if(record==='card'){
+      toDevops(()=>change(()=>dv.focus({cardId:newCard(store.db.devops,{title,due:date}).id})));
+    }else if(record==='agent'||record==='workflow'){
+      const org=store.db.agentflow;
+      toAgentflow(()=>change(()=>af.focus(record==='agent'?{agentId:newAgent(org,{name:title}).id}
+        :{workflowId:newWorkflow(org,{name:title,steps:[newStep()]}).id})));
+    }
+    return;
+  }
+  if(record==='node')return openNode(id,chartId);
+  if(record==='card')return toDevops(()=>dv.focus({cardId:id}));
+  if(record==='item')return toTimeline(()=>tl.focus({itemId:id}));
+  if(record==='project')return toTimeline(()=>tl.focus({projects:[id],view:'list'}));
+  if(record==='agent'||record==='workflow')return toAgentflow(()=>af.focus({[record+'Id']:id}));
+  if(view==='chart')return $('#top [data-tab="chart"]').click();
+  if(view==='devops')return toDevops(()=>{});
+  if(view==='agentflow'||view==='workflows')return toAgentflow(()=>af.focus({view:view==='agentflow'?'org':'workflows'}));
+  if(view==='projects')return toTimeline(tl.focusProjects);
+  if(['timeline','gantt','calendar','list','board'].includes(view))return toTimeline(()=>tl.focus({view:view==='timeline'?'gantt':view}));
+  if(view==='chat')return chatAvailable()?openChat():toast('Chat is unavailable here.',true);
+  window.flowSettings.open(view==='settings'?'account':view);
 }
 // A pasted link: kept for this tab (so a sign-in redirect does not lose it) and taken off the address,
 // then opened once the workspace has loaded for a signed-in person.
@@ -941,5 +991,6 @@ startChat({openLink:openRef,toast});
 initTooltips();initSelects();layout();render();if(isOpen('chart'))fit();save();startSync();startInbox();if(isOpen('devops'))dv.syncHash();loadDevlog().then(()=>renderTop());openPending();openOfficeLink();
 // Rebinding a shortcut re-renders, so tooltips show the new keys.
 onPrefs((p,k)=>{if(k==='shortcuts'||k==='*'){renderZoom();render()}else if(k===LINK_DISMISS_PREF)paintLinkPrompts()});
+Promise.all([sessionKnown,synced()]).then(()=>{workspaceReady=true;renderTop()});
 Promise.all([synced(),syncPrefs()]).then(()=>{linkPromptReady=true;paintLinkPrompts()});
 document.body.removeAttribute('aria-busy');

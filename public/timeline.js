@@ -364,7 +364,7 @@ export function add(over={}){
   const kind=over.kind||(board?'feature':'milestone'),start=over.start!==undefined?over.start:board?'':(ui.view==='calendar'&&ui.month!==today().slice(0,7)?ui.month+'-01':today());
   let it;
   change(()=>{
-    it={id:uid(),title:`New ${KINDS[kind].label.split(' ')[0].toLowerCase()}`,kind,status:over.status||'planned',priority:'',release:'',start,end:KINDS[kind].range&&start?n2d(d2n(start)+13):'',
+    it={id:uid(),title:over.title||`New ${KINDS[kind].label.split(' ')[0].toLowerCase()}`,kind,status:over.status||'planned',priority:'',release:'',start,end:KINDS[kind].range&&start?n2d(d2n(start)+13):'',
       projects:over.projects||ui.projects.filter(p=>p!=='none'&&!isForeign(p)).slice(0,1),owner:'',link:'',notes:''};
     db().timeline.push(it);selected=it.id;
   });

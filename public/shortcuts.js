@@ -5,6 +5,7 @@ import {getPref,setPref} from './prefs.js';
 
 export const SCOPES=[['global','Global'],['chart','MindMap'],['timeline','Timeline'],['devops','DevOps'],['agentflow','AgentFlow']];
 export const SHORTCUTS=[
+  {id:'global.onesky',scope:'global',keys:['Mod+K'],desc:'Open OneSky for voice and text commands'},
   {id:'global.save',scope:'global',keys:['Mod+S'],desc:'Save a snapshot to this computer and the cloud'},
   {id:'global.undo',scope:'global',keys:['Mod+Z'],desc:'Undo'},
   {id:'global.redo',scope:'global',keys:['Mod+Shift+Z','Mod+Y'],desc:'Redo'},

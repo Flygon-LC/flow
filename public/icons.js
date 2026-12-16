@@ -1,5 +1,7 @@
 // Inline stroke icons (24px grid, drawn at any size via currentColor).
 const P={
+  waveform:'<path d="M3 10v4m4.5-9v14M12 2v20m4.5-15v10M21 10v4"/>',
+  mic:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/>',
   logo:'<path d="M12 2 22 12 12 22 2 12z"/><path d="M12 7 17 12 12 17 7 12z"/>',
   building:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M10 21v-4h4v4M9 7h.01M15 7h.01M12 7h.01M9 11h.01M12 11h.01M15 11h.01"/>',
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',

@@ -149,6 +149,7 @@ function open(){
   if(state.view==='thread'&&state.person)loadThread({quiet:true});else if(state.view==='pick'){openPick();return}else loadList();
   schedule();
 }
+export {open as openChat};
 function close({restoreFocus=true}={}){
   if(!state.open)return;state.open=false;
   els.launcher.setAttribute('aria-expanded','false');

@@ -57,6 +57,14 @@ Use **MindMap** to map an organization, team, or idea; **Timeline** to plan proj
 
 In **Settings → Environment → Workflow**, choose Delivery, Simple, or Planning, then edit timeline status names and DevOps column names for your workspace. Stage IDs stay stable so saved items and automation continue to work. A self-hosted instance can also set its display name, accent, and logo through environment variables.
 
+### OneSky
+
+Open **OneSky** in the top bar or press **Ctrl+K** (**Cmd+K** on Mac). Type a request or use the microphone when your browser supports dictation. The browser may use its own speech service. Dictation fills in the text for you to review.
+
+- Try “Open calendar”, “Show workflows”, “Go to Office”, “Find launch”, “Show blocked cards”, “What’s due today?” or “Open card #12”. Search includes the records loaded in your workspace. Choose a result to open its normal Flow editor.
+- Try “Create a card Review the launch plan due tomorrow”, “Add a note Research ideas”, “Add a milestone Preview on 2027-04-20” or “Create an agent Reviewer”. Check the destination and edit the details before confirming. New agents and workflows are drafts. Flow applies the current account’s permissions and any required owner approval.
+- For multi-step work or T3 routing, select **Pair OneSky** and follow the [companion setup guide](https://github.com/aribradshaw/OneSky). Configure the exact Flow URL and environment ID shown in the dialog. Keep credentials in the companion. **Review in companion** previews your text, Flow origin and environment ID before you open the desktop app. Never include keys, passwords or sensitive data in the request.
+
 ### MindMap
 The free-form canvas of cards and connections (the API calls each mind map a *chart*).
 - Floating palette (left): add entity / person / project area / note (E · P · A · N), connect (C), undo / redo. Double-click empty canvas to add an entity there.

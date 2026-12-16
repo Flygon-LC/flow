@@ -85,6 +85,7 @@ export function openOffice(opts){
       <button type="button" class="txt of-chief-launch" data-of="chief" aria-label="Chief of Staff" aria-controls="of-side-panel" aria-expanded="false" data-tip="Chief of Staff">${icon('bot',15)}<span>Chief</span></button>
       <button type="button" class="ib of-tools-toggle" aria-controls="of-tools" aria-expanded="false" aria-label="View tools" data-tip="View tools">${icon('compass')}</button>
       <div class="of-tools" id="of-tools">
+        ${opts.overlays?.oneSky&&opts.env===opts.current?`<button type="button" class="ib" data-of="onesky" aria-label="OneSky" aria-haspopup="dialog" data-tip="OneSky · Voice and text commands">${icon('waveform')}</button>`:''}
         <button type="button" class="ib" data-of="look" aria-label="Edit your look" data-tip="Edit your look (L)">${icon('shirt')}</button>
         ${hudHtml(icon,{notify:true})}
         <span class="sep" aria-hidden="true"></span>
@@ -1474,6 +1475,7 @@ function onClick(e){
   const key=S.menu.dataset.key;
   ({close:closeOffice,connect:()=>connectAgents(b),zoomIn:()=>zoomBy(1/1.2),zoomOut:()=>zoomBy(1.2),overview:toggleOverview,stereo:()=>toggleStereo(),controls:toggleControls,closePanel,closeMeter:()=>S.meters?.close(),
     chief:()=>S.panelFor?.type==='chief'?closePanel():openChief(true),
+    onesky:()=>S.opts.overlays?.oneSky?.(b),
     look:openLook,goto:()=>S.travel?.toggle(),map:()=>S.travel?.toggleMap(),
     wave(){emote('wave');closeMenu()},
     follow(){S.follow=S.follow===key?null:key;S.target=null;closeMenu()},

@@ -90,7 +90,8 @@ export function pan(dx){if(!$('#afCanvas')?.clientWidth)return;view.x+=dx;paint(
 function select(type,id){selected=type?{type,id}:null;rerender()}
 
 // Opened from elsewhere (a DevOps card's agent list).
-export function focus({agentId,workflowId}={}){
+export function focus({agentId,workflowId,view}={}){
+  if(view==='org'||view==='workflows'){ui.view=view;selected=null}
   if(agentId&&agent(agentId)){ui.view='org';selected={type:'agent',id:agentId};centerOn=agentId}
   else if(workflowId&&flow(workflowId)){ui.view='workflows';selected={type:'workflow',id:workflowId}}
   ui.q='';keepUi();
