@@ -225,7 +225,7 @@ export function createChief(o){
       `<button type="button" class="pk-btn on" data-picker="cos-model" aria-label="Change model for next message: ${esc(modelValue)}" aria-haspopup="listbox" aria-expanded="${!!o.modelPickerOpen?.()}" aria-disabled="${!!switching}"><span class="pk-t">${esc(modelValue)}</span>${icon('chevD',12)}</button>`:`<b>${esc(modelValue)}</b>`}
       ${modelNotice?`<small class="of-cos-model-note${modelError?' bad':''}" role="status">${esc(modelNotice)}</small>`:''}</div>`;
     return head+`<div class="of-cos-meta">${modelRow}<div class="of-cos-state" title="${esc(c.hostLabel||'')}" data-state="${c.status}"><i></i><span>${esc(state)}</span></div></div>
-      <div class="of-cos-body">${waitHtml?`<section><h3>Waiting on you <span>${waits.length}</span></h3>${waitHtml}</section>`:''}
+      <div class="of-cos-body"><div class="of-cos-review-slot"></div>${waitHtml?`<section><h3>Waiting on you <span>${waits.length}</span></h3>${waitHtml}</section>`:''}
       <section><div class="of-cos-section"><h3>Conversation</h3>${history}</div>${recent}</section></div>
       <div class="of-cos-ask-slot"></div>`;
   }

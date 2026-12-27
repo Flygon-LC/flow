@@ -1,6 +1,7 @@
 // Small pixel sprites drawn at native resolution. No scaling or antialiasing
 // until the finished frame is presented. Each piece has its own contact point.
 import {TILE,LIFT} from './office-studio-plan.js';
+import {RESULTS} from './office-review-core.js';
 const ink='#203931',dark='#335244',mid='#51755b',light='#83ad73',cream='#fff6d5',sun='#ffda86';
 const wood=['#edbc82','#c38654','#965f43'],oak=['#ffda9f','#dba36a','#ad734d'];
 const green=['#7ba678','#547a5d','#385b47'],metal=['#6b8771','#405e53','#274139'];
@@ -165,6 +166,68 @@ function faceArt(w,h,type,variant,counts=[]){
   }
   return g.canvas;
 }
+// The cabinet and live screen must have the same shear, including on east-facing desks.
+function mountMonitor(b,{w,d,h},face){
+  if(d>w)b.mount(face,-.08,0,h+.3,-1);
+  else b.mount(face,w>2.6?-.33:0,-.145,h+.29);
+}
+
+// One scratch face for every desk. The light along the bottom is current status.
+// Only explicit reviews get a result badge, independent of the activity animation.
+export function createMonitor(){
+  const {g,line,rect,oval}=pen(surface(27,20)),states=new WeakMap();
+  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const lights={running:'#a8ed87',waiting:'#ffbd58',idle:'#81968f'};
+  function paint(status,result,preview,opacity){
+    rect(0,0,27,20,ink);rect(1,1,25,18,'#507065');rect(2,2,23,15,'#172d32');
+    if(status==='running'){
+      rect(4,4,7,2,'#81dccc');rect(13,4,6,2,cream);
+      rect(6,8,12,2,lights.running);rect(6,12,6,2,sun);rect(14,12,2,3,cream);
+    }else if(status==='waiting'){
+      const x=result?4:9;
+      rect(2,2,23,15,'#5c3929');rect(x,5,3,9,sun);rect(x+6,5,3,9,sun);
+    }else{
+      const x=result?8:13;
+      oval(x,9,5,5,'#9dbcb0');oval(x+2,7,4,4,'#172d32');
+    }
+    if(preview){
+      const scale=Math.min(23/preview.width,15/preview.height);
+      const w=Math.max(1,round(preview.width*scale)),h=Math.max(1,round(preview.height*scale));
+      g.globalAlpha=opacity;
+      rect(2,2,23,15,'#172d32');
+      g.drawImage(preview,round((27-w)/2),round((19-h)/2),w,h);
+      g.globalAlpha=1;
+    }
+    rect(3,17,8,2,lights[status]);
+    if(result){
+      const c=RESULTS[result].color;
+      rect(14,6,12,13,ink);rect(15,7,10,11,c);
+      if(result==='passed'){line(16,12,18,14,ink,2);line(18,14,22,10,ink,2)}
+      if(result==='failed'){line(17,10,22,15,ink,2);line(17,15,22,10,ink,2)}
+      if(result==='handoff'){rect(16,12,7,2,ink);line(20,9,23,12,ink,2);line(23,12,20,15,ink,2)}
+      if(result==='captured'){rect(16,10,8,6,ink);rect(18,9,4,2,ink);rect(19,12,2,2,c)}
+    }
+  }
+  return (b,o,time)=>{
+    const {station,session:{status},result,preview,opacity}=o;
+    let state=states.get(station);
+    if(!state||state.status!==status||state.result!==result){
+      // A removed or hidden review must not survive into a replay or another session.
+      const prior=state&&(!state.result||result)?{status:state.status,result:state.result}:null;
+      state={status,result,at:time,prior};
+      states.set(station,state);
+    }
+    const fading=state.prior&&time>0&&time>=state.at&&time-state.at<.18&&!reduced?.matches;
+    if(fading){
+      paint(state.prior.status,state.prior.result);
+      mountMonitor(b,o,g.canvas);
+      b.g.save();b.g.globalAlpha*=(time-state.at)/.18;
+    }
+    paint(status,result,preview,opacity);mountMonitor(b,o,g.canvas);
+    if(fading)b.g.restore();
+  };
+}
+
 export function furnish(b,{t,w,d,h,variant=0,color}){
   const {block,top,p,line,mount,rect,oval}=b;
   if(t==='plant'||t==='saguaro'){foliage(b,0,0,t==='saguaro');return}
@@ -249,7 +312,7 @@ export function furnish(b,{t,w,d,h,variant=0,color}){
   if(d>w){
     block(-.16,0,.1,.4,h,.45,metal);
     block(-.16,0,.1,1.38,h+.24,.9,metal);
-    mount(faceArt(26,19,'code',variant),-.08,0,h+.3,-1);
+    mountMonitor(b,{w,d,h},faceArt(27,20,'code',variant));
     block(.2,0,.32,.76,h,.06,green);
     for(let i=0;i<6;i++)top(.21,-.28+i*.11,.15,.07,h+.07,cream);
     return;
@@ -261,7 +324,7 @@ export function furnish(b,{t,w,d,h,variant=0,color}){
   }
   block(offset,-.2,.52,.3,h,.06,metal);block(offset,-.22,.1,.1,h,.35,metal);
   block(offset,-.22,1.41,.12,h+.25,.92,metal);
-  mount(faceArt(27,20,'code',variant),offset,-.145,h+.29);
+  mountMonitor(b,{w,d,h},faceArt(27,20,'code',variant));
   block(offset,.31,.8,.32,h,.05,green);
   for(let i=0;i<6;i++)top(offset-.3+i*.116,.31,.07,.17,h+.07,cream);
   if(wide){

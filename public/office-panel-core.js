@@ -17,5 +17,5 @@ export function agentGlance(o={}){
     ?`<button type="button" class="of-chip" data-tip="${esc(o.cardTitle||'Open the card')}" data-agent-card="${esc(o.cardId)}">#${esc(o.cardNumber)}</button>`
     :chip('#'+o.cardNumber,o.cardTitle||'Card')):'';
   const chips=`<div class="of-chips">${chip(o.model,'Model')}${chip(o.host,'Where it runs')}${chip(o.repo,'Repository')}${chip(o.project,'Project')}${chip(o.desk,'Desk')}${card}${chip(o.subs,o.subsTip||'Also running')}${o.mine?'':chip(o.owner,'Belongs to')}</div>`;
-  return head+`<div class="of-pb">${chips}${o.prompt||''}${o.result||''}${o.steer?'<div class="of-steer-slot"></div>':''}</div>`;
+  return head+`<div class="of-pb">${chips}${o.prompt||''}${o.result||''}<div class="of-review-slot"></div>${o.steer?'<div class="of-steer-slot"></div>':''}</div>`;
 }

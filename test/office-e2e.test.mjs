@@ -91,6 +91,31 @@ test('local mode: the office opens for the local user with their reported agents
   s.close();
 });
 
+test('a desk screenshot loads on demand for the owner’s session and disappears when the agent leaves',async()=>{
+  const source='desk-review',agentId='t3:screen',office='/api/office/default-workspace';
+  const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  await api('PUT','/api/v1/office/agents',{source,agents:[{id:agentId}]});
+  const s=sse(office+'/events');
+  try{
+    await s.ready;await s.next('snapshot');
+    const post=await api('POST','/api/v1/office/review',{source,agentId,title:'Login form',status:'captured',image});
+    assert.equal(post.status,200);assert.equal(post.data.image,true);
+    const update=await s.next('agents');
+    assert.deepEqual(update.agents.find(a=>a.source===source).reviews,[post.data]);
+    assert.ok(!JSON.stringify(update).includes('iVBOR'));
+    const path=office+'/review/'+post.data.id;
+    assert.equal((await api('GET',path)).status,401,'a bearer key cannot fetch the screenshot');
+    assert.equal((await call('GET',path,undefined,{origin:'https://other.example'})).status,403);
+    assert.equal((await call('GET',path.replace('default-workspace','no-such-env'))).status,404);
+    const res=await fetch(base+path);
+    assert.equal(res.status,200);assert.equal(res.headers.get('content-type'),'image/png');
+    assert.equal(res.headers.get('cache-control'),'private, no-store');
+    assert.equal(Buffer.from(await res.arrayBuffer()).toString('base64'),image.split(',')[1]);
+    await api('PUT','/api/v1/office/agents',{source,agents:[]});
+    assert.equal((await call('GET',path)).status,404);
+  }finally{s.close()}
+});
+
 test('SIGTERM announces restart, closes the stream and preserves the office for its successor',{timeout:10000},async()=>{
   const office='/api/office/default-workspace',source='restart-test';
   const report={source,at:'2026-01-01T00:00:00.000Z',agents:[

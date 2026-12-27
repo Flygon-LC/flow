@@ -24,6 +24,9 @@ import {createOfficeMeters} from './office-meters.js';
 import {openBridgeDialog} from './office-connect.js';
 import {createSteer} from './office-steer.js';
 import {agentGlance} from './office-panel-core.js';
+import {createDeskPanel,createReviewImages} from './office-review.js';
+import {deskFurniture,deskScreen} from './office-desk-screen.js';
+import {reviewsOf,RESULTS} from './office-review-core.js';
 import {attachOfficeChat,chatChannel,chatTargets} from './office-chat.js';
 import {makeHuman,animateHuman,lookFor,orgField,orgLayout,disposeFigures,paceFigures} from './office-figures.js';
 import {cleanLook} from './office-look-core.js';
@@ -42,7 +45,7 @@ import {batch} from './office-batch.js';
 import {createVoice} from './office-voice.js';
 import {createDecor} from './office-decor.js';
 import {createChief} from './office-chief.js';
-import {chiefAgent} from './office-chief-core.js';
+import {chiefAgent,conductorOf} from './office-chief-core.js';
 import {createThreads} from './office-threads.js';
 import {cutaway,aimCutaway} from './office-cutaway.js';
 import {createTravel} from './office-travel.js';
@@ -143,6 +146,9 @@ export function openOffice(opts){
   S={opts,root,overlays:[],overlaySession:uid(),lines:root.querySelector('.of-lines'),env:opts.env,stage:root.querySelector('.of-stage'),labels:root.querySelector('.of-labels'),panel:root.querySelector('.of-panel'),menu:root.querySelector('.of-menu'),
     input:createOfficeInput(),controller:createOfficeCharacter(),walls:[],colliders:[],overviewRadius:12,place:null,floor:0,ov:0,motion:seaMotion(),people:new Map(),members:[],rooms:new Map(),live:new Map(),looks:new Map(),afFigures:[],clickables:[],labelList:[],answers:new Map(),
     steer:createSteer({post:body=>api('steer',body),toast:(m,bad)=>opts.toast?.(m,bad)}),me:null,meKey:'',pos:new THREE.Vector3(0,0,6),target:null,follow:null,sentAt:0,lastSent:'',chat:[],stream:officeStream(),absent:new Map(),opener:document.activeElement};
+  S.reviewImages=createReviewImages(S.env);
+  S.reviewImage=S.reviewImages.image;S.reviewOpacity=S.reviewImages.opacity;
+  S.deskPanel=createDeskPanel(root,S.reviewImages);
   S.controller.reset(S.pos,0);
   opts.paintLinkPrompt?.(S.stage.querySelector('.opid-prompt'));
   // Browser automation only (navigator.webdriver): end-to-end checks can place the avatar and read the office.
@@ -170,7 +176,7 @@ export function openOffice(opts){
   S.presence=attachOfficeStatus(S,{officeBox,refreshColliders:updateColliders});
   // Your T3 threads (office-threads.js): the sidebar (Y) and a thread chat that slides down from the top.
   S.threads=createThreads({root,meKey:()=>office.meKey,live:()=>office.live,post:body=>api('steer',body),toast:(m,bad)=>office.opts.toast?.(m,bad),
-    highlight:id=>{office.threadHl=id||null},show:id=>showMine(id),decide:(a,d)=>decideFor(a,d),answerOf:id=>office.answers.get(id)});
+    highlight:id=>{office.threadHl=id||null},show:showMine,decide:(a,d)=>decideFor(a,d),answerOf:a=>office.answers.get(answerKey(a))});
   S.replay=attachOfficeReplay(root,{env:S.env,scene:replayScene,live:restoreLiveScene,clear:clearReplayScene,
     names:key=>key===S.meKey?'You':S.members.find(m=>m.key===key)?.name||'Guest',
     react:e=>{if(e.type==='emote')showEmote(e.member,e.emote);else S.reactions?.react(e.member+'|'+e.agent,e.decision)}});
@@ -187,6 +193,7 @@ export function closeOffice(){
   s.presence?.destroy();s.composer?.dispose();s.lookEditor?.close();
   s.es?.close();clearTimeout(s.retry);clearInterval(s.watch);cancelAnimationFrame(s.raf);s.resize?.disconnect();
   removeEventListener('keydown',onKey,true);removeEventListener('keyup',onKeyUp,true);removeEventListener('blur',clearKeys);
+  s.deskPanel.close();s.reviewImages.retain();
   s.display3d?.dispose();
   // Each part closes on its own (voice first: every call ends, the mic and a shared screen are released), so one
   // that fails cannot leave the office on screen.
@@ -322,7 +329,7 @@ function connect(){
     if(S.panelFor?.type==='agent'&&S.panelFor.member===S.meKey&&agents.some(x=>x.id===S.panelFor.id))refreshPanel();
   });
   on('threads',one=>S.threads?.threads(one));
-  on('agents',({member,agents})=>{S.live.set(member,agents);if(member===S.meKey){answersSeen(agents);S.threads?.changed()}if(S.world){buildDesks(member);seatsChanged()}S.chief?.update();S.chief?.agents(member,agents);refreshPanel();focusPending();S.presence?.observeWaiting(member,agents);S.meters?.invalidate()});
+  on('agents',({member,agents})=>{S.live.set(member,agents);if(member===S.meKey){S.reviewImages.retain(agents);answersSeen(agents);S.threads?.changed()}if(S.world){buildDesks(member);seatsChanged()}S.chief?.update();S.chief?.agents(member,agents);refreshPanel();focusPending();S.presence?.observeWaiting(member,agents);S.meters?.invalidate()});
   on('meters',d=>{S.sparks=d.sparks||{};S.meters?.invalidate()});
   on('members',({members,agentflow,world})=>{if(world)S.serverWorld=world;if(S.world)usePlace(wantedWorld());updateRooms(members,agentflow);refreshPanel()});
   on('decor',row=>{if(S.world)S.decor?.remote(row)});
@@ -337,8 +344,8 @@ function connect(){
     if(S.replay?.active)S.presence?.toast(a.result?.message||(a.result?.ok?'Done':'Agent action failed'),!a.result?.ok);
     else if(isSteer)S.opts.toast?.(a.result?.message||'Done',a.result&&!a.result.ok);
   });
-  // A nod, a shake, or working until the result, for anyone's agent (lib/office.mjs: no prompt text).
-  on('reaction',r=>{const k=r.member+'|'+r.agent;if(r.phase==='answered')S.reactions?.react(k,r.decision);else if(!r.ok||r.decision==='deny')S.reactions?.settle(k)});
+  // Our own action events carry the source. Other members' reaction ids are already unique per source.
+  on('reaction',r=>{if(r.member===S.meKey)return;const k=r.member+'|'+r.agent;if(r.phase==='answered')S.reactions?.react(k,r.decision);else if(!r.ok||r.decision==='deny')S.reactions?.settle(k)});
   es.onerror=()=>{if(S?.es===es)disconnect()};
 }
 // Keep the live data current while its actors are off-stage.
@@ -355,7 +362,7 @@ function liveDuringReplay(type,data){
         if(a.kind==='model'){if(a.result)S.chief?.modelResult(a);continue}
         if(S.steer.isSteer(a))S.steer.track(a,a.result?'done':'sent');
         else if(a.result)answerResult(a);
-        else if(!S.answers.has(a.agentId))answerSent(a);
+        else if(!S.answers.has(answerKey(a)))answerSent(a);
       }
       for(const line of data.chat||[])addLine(line,{quiet:true});
       S.presence?.onSnapshot(data);
@@ -396,7 +403,7 @@ function clearReplayScene(){
   closePanel();closeMenu();S.interact?.closeOpen();clearKeys();
   S.follow=S.target=null;
   S.reactions?.reset();
-  S.absent.clear();S.live.clear();
+  S.absent.clear();S.live.clear();S.reviewImages.retain();
   for(const key of S.people.keys())removePerson(key);
   for(const key of S.rooms.keys())buildDesks(key,false);
   updateColliders();presenceChanged();
@@ -472,6 +479,7 @@ function snapshot(d){
   S.meKey=d.me.key;S.me=d.me;
   S.decor?.load(d.decor);
   S.live=new Map(Object.entries(d.live||{}));S.sparks=d.sparks||{};S.portalList=d.portals||[];
+  S.reviewImages.retain(S.live.get(S.meKey));
   S.serverWorld=d.env?.world;if(S.world)usePlace(wantedWorld());
   for(const key of new Set([...S.looks.keys(),...Object.keys(d.looks||{})]))setLook(key,d.looks?.[key]||null);
   updateSources(d.yourSources||[]);
@@ -480,7 +488,10 @@ function snapshot(d){
   for(const a of d.actions||[]){
     if(a.kind==='model'){if(a.result)S.chief?.modelResult(a);continue}
     if(S.steer.isSteer(a))S.steer.track(a,a.result?'done':'sent');
-    else if(!S.answers.has(a.agentId))S.answers.set(a.agentId,{...a,state:a.result?(a.result.ok?'done':'failed'):'sent',at:Date.parse(a.at)||Date.now()});
+    else{
+      const key=answerKey(a);
+      if(!S.answers.has(key))S.answers.set(key,{...a,state:a.result?(a.result.ok?'done':'failed'):'sent',at:Date.parse(a.at)||Date.now()});
+    }
   }
   for(const line of mergeOfficeChat(S.chat,d.chat||[]))addLine(line,{quiet:true});
   if(S.world){
@@ -576,9 +587,9 @@ function initScene(){
   };
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,0.08,1400);
   Object.assign(M,{
-    box:new THREE.BoxGeometry(1,1,1),ico:new THREE.IcosahedronGeometry(1,0),ico1:new THREE.IcosahedronGeometry(1,1),oct:new THREE.OctahedronGeometry(1,0),
+    plane:new THREE.PlaneGeometry(1,1),box:new THREE.BoxGeometry(1,1,1),ico:new THREE.IcosahedronGeometry(1,0),ico1:new THREE.IcosahedronGeometry(1,1),oct:new THREE.OctahedronGeometry(1,0),
     cyl:new THREE.CylinderGeometry(1,1,1,7),cone:new THREE.ConeGeometry(1,1,6),torus:new THREE.TorusGeometry(0.62,0.12,5,14),disc:new THREE.CircleGeometry(1,16),
-    wall:cutaway(mat('#f9fbfa')),hit:new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}),desk:mat('#b98d63'),screenOff:mat('#3b4542'),dark:mat('#1d2421'),white:mat('#ffffff'),plinth:mat('#c9d2cd'),trim:cutaway(mat('#3d4c56')),glass:new THREE.MeshBasicMaterial({color:'#d3ebf3'}),pot:mat('#b5835a'),leaf:mat('#5f9e6e'),shadow:new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.14,depthWrite:false}),
+    wall:cutaway(mat('#f9fbfa')),hit:new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false}),workstation:deskFurniture(),dark:mat('#1d2421'),white:mat('#ffffff'),plinth:mat('#c9d2cd'),trim:cutaway(mat('#3d4c56')),glass:new THREE.MeshBasicMaterial({color:'#d3ebf3'}),pot:mat('#b5835a'),leaf:mat('#5f9e6e'),shadow:new THREE.MeshBasicMaterial({color:'#000',transparent:true,opacity:.14,depthWrite:false}),
   });
   S.world=new THREE.Group();scene.add(S.world);
   Object.assign(S,{scene,camera,ray:new THREE.Raycaster(),clock:new THREE.Clock()});
@@ -635,7 +646,7 @@ function initScene(){
       const {kind,member,id}=entry.obj.userData;
       if(kind!=='agent'||!entry.cls?.includes('agent'))return null;
       // No badge on the way to the board to fetch it: it has the card once it took it (office-npc.js).
-      const a=agentOf(member,id);return a&&!S.npc?.hidesCard(deskKey(member,a))?a.seat?.card:null;
+      const a=agentOf(member,id,entry.obj.userData.source);return a&&!S.npc?.hidesCard(deskKey(member,a))?a.seat?.card:null;
     }});
   S.cardDrag=createOfficeCardDrag({root:S.root,env:S.env,local:()=>S.env===S.opts.current,hitAt,targetAt:cardTargetAt,openCard});
   const controls={
@@ -1041,23 +1052,40 @@ function buildDesks(key,refresh=true){
 // the mascot with its subagents, and its clickable name tag.
 const deskKey=(key,a)=>JSON.stringify([key,a.source,a.id]);
 const deskLook=a=>a.role==='conductor'?'chief':mascotKind(a.vendor,a.model);
-function makeDesk(parent,a,key,x,z,name,{tagY=1.75,phase=0,scale=1,lounge=true}={},existing){
+function makeDesk(parent,a,key,x,z,name,{tagY=2.1,phase=0,scale=1,lounge=true}={},existing){
   if(existing){updateDesk(existing,a,key,x,z,name,tagY,lounge);return existing}
   const d=new THREE.Group();d.position.set(x,0,z);d.scale.setScalar(scale);parent.add(d);
-  d.add(part(M.box,M.desk,[0,0.72,0],[1.7,0.08,0.8]),part(M.box,M.desk,[0,0.36,-0.25],[1.5,0.7,0.12]));
-  const scr=new THREE.MeshLambertMaterial({color:'#3b4542',emissive:'#000000',flatShading:true});
-  const screen=part(M.box,scr,[0,1.08,-0.25],[0.8,0.5,0.06]);screen.userData.own=true;d.add(screen);
+  const screen=part(M.plane,new THREE.MeshBasicMaterial({toneMapped:false}),[0,1.22,-.213],[1.14,.64,1]);
+  const monitor=M.workstation.clone();
+  d.add(monitor,screen);
+  deskScreen(screen,d,S.reviewImages);
   // The mascot faces the room's back wall (its desk) and so the camera, which looks in from outside.
   const m=createMascot(deskLook(a),{color:VENDOR_COLOR[a.vendor],scale:.52}),mascot=new THREE.Group();
   m.group.position.y=0.62;mascot.add(m.group);mascot.position.set(0,0,0.85);mascot.rotation.y=Math.PI;d.add(mascot);
-  mascot.userData={kind:'agent',member:key,id:a.id,screen:scr,status:a.status,mascot:m,children:(a.children||[]).length,phase};
+  mascot.userData={kind:'agent',member:key,id:a.id,source:a.source,status:a.status,mascot:m,children:(a.children||[]).length,phase};
   mascot.add(shadow(0.45));
   mascot.add(part(M.box,M.hit,[0,0.9,0],[1.1,1.9,1.1]));S.clickables.push(mascot);
   d.userData.mascot=mascot;
-  // E: the same panel as clicking it (the entry drops out when the desk leaves the scene).
-  const id=a.id;S.interact?.register({id:'desk:'+d.uuid,object3D:mascot,radius:2.6,height:2.5*scale,priority:a.mine&&a.status==='waiting'?2:a.mine?1:0,
-    label:()=>{const x=agentOf(key,id)||a,n=x.private?'this agent':x.title||'this agent';return x.mine&&x.pending?.can?.length?`Answer ${n}`:x.mine?`Check on ${n}`:`Look at ${n}`},
-    onInteract:()=>agentOf(key,id)?showAgent(key,id):false});
+  // The screen stays interactive when its mascot has gone for a walk.
+  monitor.userData={kind:'monitor',mascot};S.clickables.push(monitor);
+  const {id,source}=a;
+  const inspect={
+    radius:2.6,priority:a.mine&&a.status==='waiting'?2:a.mine?1:0,
+    label:()=>{
+      const x=d.userData.agent,n=x.private?'this agent':x.title||'this agent';
+      return x.mine&&x.pending?.can?.length?`Answer ${n}`:`Inspect ${n}`;
+    },
+    detail:()=>{
+      const x=d.userData.agent,r=reviewsOf(x)[0];
+      if(r)return RESULTS[r.status].name+' · '+r.title;
+      if(x.private)return shownKind(x)[1];
+      const task=x.seat?.card,project=x.projects?.[0]||x.repo?.name;
+      return [project,task?`#${task.number} ${task.title}`:x.status==='running'&&x.activity||shownKind(x)[1]].filter(Boolean).join(' · ');
+    },
+    onInteract:()=>agentOf(key,id,source)?showAgent(key,id,source):false,
+  };
+  S.interact?.register({...inspect,id:'desk:'+d.uuid,object3D:mascot,height:2.5*scale});
+  if(lounge)S.interact?.register({...inspect,id:'monitor:'+d.uuid,object3D:monitor,height:2.5,priority:inspect.priority-.6});
   updateDesk(d,a,key,x,z,name,tagY,lounge);
   return d;
 }
@@ -1071,11 +1099,13 @@ function updateDesk(d,a,key,x,z,name,tagY,lounge){
     u.mascot.group.position.y=.62;mascot.add(u.mascot.group);
   }
   u.status=a.status;u.children=(a.children||[]).length;
-  u.screen.emissive.set(a.status==='running'?'#5fd38a':a.status==='waiting'?'#ffb020':'#000000');
+  d.userData.agent=a;
   S.activity?.attach(mascot,a,{member:key,desk:d,root:d.parent,lounge,seated:!lounge});
-  const at=`data-agent="${esc(a.id)}" data-member="${esc(key)}"`,kind=shownKind(a);
+  const at=`data-agent="${esc(a.id)}" data-member="${esc(key)}" data-source="${esc(a.source)}"`,kind=shownKind(a);
   const auto=a.vendor==='cursor'&&!a.private;
-  const tag=`<button type="button" class="of-tag${a.private?' priv':''}${a.seat?.agent?' seat':''}${auto?' cursor-auto':''}" ${at}><i class="of-kind" title="${kind[1]}">${kind[0]}</i>${auto?`<span>${esc(name)}</span><small class="of-auto-tag">Cursor Auto</small>`:esc(name)}</button>`;
+  const result=RESULTS[reviewsOf(a)[0]?.status];
+  const badge=result?`<span class="of-desk-result" style="color:${result.color}" aria-label="${result.name}">${icon(result.icon,12)}</span>`:'';
+  const tag=`<button type="button" class="of-tag${a.private?' priv':''}${a.seat?.agent?' seat':''}${auto?' cursor-auto':''}" ${at}>${badge}<i class="of-kind" title="${kind[1]}">${kind[0]}</i>${auto?`<span>${esc(name)}</span><small class="of-auto-tag">Cursor Auto</small>`:esc(name)}</button>`;
   if(!u.tag)u.tag=label(mascot,tag,{y:tagY,cls:'agent click',near:16});
   else if(u.tagHTML!==tag)u.tag.el.innerHTML=tag;
   u.tagHTML=tag;u.tag.y=tagY;
@@ -1329,7 +1359,8 @@ function hitAt(e){
   for(const h of S.ray.intersectObjects(S.clickables,true)){
     if((board&&board.distance<h.distance)||(meter&&meter.distance<h.distance)||(wall&&wall.distance<h.distance))break;
     if(h.object.isInstancedMesh){const id=S.org?.pick(h.object,h.instanceId);if(id)return {kind:'af',id,obj:h.object,point:h.point};continue}
-    let o=h.object;while(o&&!o.userData?.kind)o=o.parent;if(o)return {kind:o.userData.kind,id:o.userData.id,obj:o,point:h.point}}
+    let o=h.object;while(o&&!o.userData?.kind)o=o.parent;if(o?.userData.kind==='monitor')o=o.userData.mascot;
+    if(o)return {kind:o.userData.kind,id:o.userData.id,obj:o,point:h.point}}
   const g=S.ray.intersectObjects(S.place.floors)[0];
   let out=board&&(!g||board.distance<g.distance)?{kind:'',board,point:g?.point||board.point,distance:board.distance}:g?{kind:'',point:g.point,distance:g.distance}:null;
   if(meter&&(out?.distance==null||meter.distance<out.distance))out={kind:'meter',meter,point:meter.point,distance:meter.distance};
@@ -1353,7 +1384,7 @@ function cardTargetAt(e){
   if(name){
     const box=name.getBoundingClientRect();
     const target=name.dataset.officePerson?person(name.dataset.officePerson):agent(name.dataset.afId||
-      agentOf(name.dataset.member,name.dataset.agent)?.seat?.agent);
+      agentOf(name.dataset.member,name.dataset.agent,name.dataset.source)?.seat?.agent);
     if(target)return {...target,x:box.left+box.width/2,y:box.top};
   }
   if(el!==S.canvas&&!el?.closest('.of-labels'))return null;
@@ -1364,7 +1395,7 @@ function cardTargetAt(e){
   if(hit?.kind==='person')return person(hit.obj.userData.key);
   if(hit?.kind==='agent'){
     const {member,id}=hit.obj.userData;
-    const seated=agentOf(member,id)?.seat?.agent;
+    const seated=agentOf(member,id,hit.obj.userData.source)?.seat?.agent;
     return seated?agent(seated):person(member);
   }
   if(!hit?.point)return null;
@@ -1390,7 +1421,7 @@ function pick(e){
   if(hit.kind==='meter'){if(S.meters?.pick(hit.meter))return;S.follow=null;S.target=new THREE.Vector3(hit.point.x,0,hit.point.z);return}
   if(hit.kind==='devops'){S.devops.focus();return}
   if(S.boards?.pick(hit.board))return;
-  if(hit.kind==='agent'){showAgent(hit.obj.userData.member,hit.obj.userData.id);return}
+  if(hit.kind==='agent'){showAgent(hit.obj.userData.member,hit.obj.userData.id,hit.obj.userData.source);return}
   if(hit.kind==='af'){showAf(hit.id);return}
   if(hit.kind==='person'){openMenu(hit.obj.userData.key,e);return}
   if(hit.kind==='portal'){goDoor(hit.obj.userData.portal);return}
@@ -1424,7 +1455,7 @@ function goDoor(p){
   S.opts.toast?.(`Going to ${p.label}${p.sub?` · ${p.sub}`:''}`);switchTo(p.env);
 }
 function showGone(){
-  closePanel();S.panel.hidden=false;
+  clearReplayScene();S.panel.hidden=false;
   S.panel.innerHTML=`<div class="of-ph">${icon('ban',16)}<b>No longer shared with you</b></div><div class="of-pb"><p class="of-note">${esc(S.opts.offices.find(o=>o.id===S.env)?.name||'This office')} is no longer shared with you, so you have left it.</p>
     <button type="button" class="txt primary" data-of="close">Close the office</button></div>`;
   watch();
@@ -1441,7 +1472,7 @@ function closePanel(){
   if(!S)return;
   const chief=S.panelFor?.type==='chief',focus=chief&&S.panel.contains(document.activeElement);
   if(chief&&pickerOpen('cos-model'))closePicker();
-  S.panel.hidden=true;S.panelFor=null;
+  S.panel.hidden=true;S.deskPanel.close(S.panel);S.panelFor=null;
   if(chief){
     const launch=S.root.querySelector('[data-of="chief"]');
     launch.setAttribute('aria-expanded','false');
@@ -1460,14 +1491,15 @@ function openChief(focus=false){
 // Opens a side panel for an interaction, which then knows whether it is still open (E again closes it).
 function openPanel(p){
   if(S.panelFor?.type==='chief'&&p.type!=='chief')closePanel();
+  if(p.type!=='agent')S.deskPanel.close();
   S.panelFor=p;refreshPanel();
-  return {close:closePanel,isOpen:()=>!S.panel.hidden&&S.panelFor?.type===p.type&&S.panelFor?.id===p.id};
+  return {close:closePanel,isOpen:()=>!S.panel.hidden&&S.panelFor===p};
 }
 function closeMenu(){if(S&&!S.menu.hidden){S.menu.hidden=true;return true}return false}
 function onClick(e){
   const em=e.target.closest('[data-emote]');if(em){emote(em.dataset.emote);return}
   if(S.replay?.active&&e.target.closest('.of-labels'))return;
-  const ag=e.target.closest('.of-labels [data-agent]');if(ag){showAgent(ag.dataset.member,ag.dataset.agent);return}
+  const ag=e.target.closest('.of-labels [data-agent]');if(ag){showAgent(ag.dataset.member,ag.dataset.agent,ag.dataset.source);return}
   const fa=e.target.closest('.of-labels [data-af-id]');if(fa){showAf(fa.dataset.afId);return}
   const tb=e.target.closest('.of-labels [data-table]');if(tb){openPanel({type:'table',id:+tb.dataset.table});return}
   const dr=e.target.closest('.of-labels [data-door]');if(dr){goDoor(S.doorSpots?.find(x=>x.portal.env===dr.dataset.door)?.portal);return}
@@ -1490,17 +1522,19 @@ function openAgentPanelOverlay(kind,id){
   S.interact?.closeOpen();closePanel();S.root.focus({preventScroll:true});
   openOverlay(kind,S.opts.agentRecordId?.(id)||id);
 }
-function agentOf(member,id){return (S.live.get(member)||[]).find(a=>a.id===id)}
-// "Show in office" from your threads: walk to that agent of yours and open its panel.
-function showMine(id){
-  const a=agentOf(S.meKey,id);if(!a)return;
-  const obj=S.clickables.find(c=>c.userData?.kind==='agent'&&c.userData.member===S.meKey&&c.userData.id===id);
-  if(obj){const p=new THREE.Vector3();obj.getWorldPosition(p);const d=new THREE.Vector3(S.pos.x-p.x,0,S.pos.z-p.z);if(d.lengthSq()<1e-6)d.set(0,0,1);d.normalize().multiplyScalar(1.6);
-    S.follow=null;S.target=new THREE.Vector3(p.x+d.x,0,p.z+d.z)}
-  S.threadHl=id;S.threads?.closeThread();showAgent(S.meKey,id);
+function agentOf(member,id,source){return (S.live.get(member)||[]).find(a=>a.id===id&&(!source||a.source===source))}
+// "Show in office" from your threads uses the same route around furniture as Go to.
+function showMine(id,source){
+  const a=agentOf(S.meKey,id,source);if(!a)return;
+  const key=deskKey(S.meKey,a),p=mascotAt(S.seatEntries?.get(key)||S.rooms.get(S.meKey)?.desks?.userData.entries.get(key));
+  if(p)goTo(p.x,p.z,{stop:1.5,fast:true});
+  S.threadHl=id;S.threads?.closeThread();showAgent(S.meKey,id,source);
   setTimeout(()=>{if(S?.threadHl===id)S.threadHl=null},4000);
 }
-function showAgent(member,id){return member===S.meKey&&agentOf(member,id)?.role==='conductor'?openChief():openPanel({type:'agent',member,id})}
+function showAgent(member,id,source){
+  const a=agentOf(member,id,source);
+  return member===S.meKey&&a?.role==='conductor'?openChief():openPanel({type:'agent',member,id,source:a?.source||source});
+}
 function showAf(id){return S.chief?.figureFor(S.meKey)==='af:'+id?openChief():openPanel({type:'af',id})}
 // The AgentFlow agent whose desk a session sits at, by name.
 const deskOf=a=>a.seat?.agent&&S.afPlaced?.has(a.seat.agent)?afOf(a.seat.agent)?.name||'':'';
@@ -1511,6 +1545,8 @@ function refreshPanel(){
   if(p.type==='chief'){
     const html=S.chief.panelHtml();
     if(S.panel.hidden||S.chiefHtml!==html){S.chief.before(S.panel);S.panel.innerHTML=html;S.panel.hidden=false;S.chief.attach(S.panel);S.chiefHtml=html}
+    const chief=conductorOf(S.live.get(S.meKey));
+    S.deskPanel.attach(S.panel.querySelector('.of-cos-review-slot'),reviewsOf(chief).length?chief:null);
     S.root.querySelector('[data-of="chief"]').setAttribute('aria-expanded','true');
     return;
   }
@@ -1537,10 +1573,10 @@ function refreshPanel(){
       ${a.kind==='agent'?deskPanel(a,seatsByAgent(S.live,S.afPlaced).get(a.id)||[],{desk:(S.snapAgentflow||[]).find(x=>x.id===a.id)?.desk,nameOf,vendorName:v=>(VENDOR[v]||VENDOR.other).name,me:S.meKey}):''}
       ${here?`<div class="of-btns"><button type="button" class="txt" data-of="agentDetails" data-id="${esc(a.id)}">${icon('user',13)}Agent details</button>${a.kind==='agent'?`<button type="button" class="txt" data-of="agentQueue" data-id="${esc(a.id)}">${icon('branch',13)}Work queue</button>`:''}</div>`:''}</div>`;
   }else{
-    const a=agentOf(p.member,p.id),owner=S.members.find(m=>m.key===p.member);
+    const a=agentOf(p.member,p.id,p.source),owner=S.members.find(m=>m.key===p.member);
     if(!a){html=`<div class="of-ph"><b>Agent</b><span class="sp"></span><button type="button" class="ib" data-of="closePanel" aria-label="Close">${icon('x')}</button></div><div class="of-pb"><p class="of-note">It stopped reporting.</p></div>`}
     else{
-      const v=VENDOR[a.vendor]||VENDOR.other,ans=S.answers.get(a.id);
+      const v=VENDOR[a.vendor]||VENDOR.other,ans=a.mine?S.answers.get(answerKey(a)):null;
       let prompt='';
       if(!a.private&&a.pending&&!(ans?.requestId===a.pending.requestId&&ans.result?.ok)){
         const can=a.mine&&a.pending.can?.length;
@@ -1557,12 +1593,17 @@ function refreshPanel(){
         owner:owner?.name,mine:!!a.mine,prompt,result:a.private?'':answerHtml(ans,a),steer:!!a.mine});
     }
   }
-  S.steer.before(S.panel);
-  S.panel.innerHTML=html;S.panel.hidden=false;
-  // Your own agent: its transcript, a message box and Stop (office-steer.js), kept across redraws.
-  if(p.type==='agent'){const a=agentOf(p.member,p.id);if(a)S.steer.attach(S.panel.querySelector('.of-steer-slot'),a)}
-  for(const b of S.panel.querySelectorAll('[data-seat-agent]'))b.addEventListener('click',()=>showAgent(b.dataset.seatMember,b.dataset.seatAgent));
-  for(const b of S.panel.querySelectorAll('[data-agent-card]'))b.addEventListener('click',()=>openOverlay('card',b.dataset.agentCard));
+  // A live step can arrive several times a second. Keep the controls and the current report in place.
+  if(p.html!==html){
+    S.steer.before(S.panel);S.panel.innerHTML=html;S.panel.hidden=false;p.html=html;
+    for(const b of S.panel.querySelectorAll('[data-seat-agent]'))b.addEventListener('click',()=>showAgent(b.dataset.seatMember,b.dataset.seatAgent,b.dataset.source));
+    for(const b of S.panel.querySelectorAll('[data-agent-card]'))b.addEventListener('click',()=>openOverlay('card',b.dataset.agentCard));
+  }
+  if(p.type==='agent'){
+    const a=agentOf(p.member,p.id,p.source);
+    S.deskPanel.attach(S.panel.querySelector('.of-review-slot'),a);
+    if(a)S.steer.attach(S.panel.querySelector('.of-steer-slot'),a);
+  }
 }
 // ---------- Allow / Deny: one state flow ----------
 // Click: "Allowing…" or "Denying…" at once, and the mascot nods (and works) or shakes. The reporter's result
@@ -1570,37 +1611,43 @@ function refreshPanel(){
 // shows "Running…" once its next report has it running with nothing pending, then clears. Nothing back
 // in 20 s: "Still waiting on <host>…".
 const ANSWER_SLOW=20000,ANSWER_DONE_MS=3000;
-const reactKey=id=>S.meKey+'|'+id;
-function decide(decision){const p=S.panelFor;decideFor(p&&agentOf(p.member,p.id),decision)}
+// A live agent's id is local to its source. An action carries that id as agentId.
+const answerKey=({source,agentId,id})=>JSON.stringify([source,agentId??id]);
+function decide(decision){const p=S.panelFor;decideFor(p&&agentOf(p.member,p.id,p.source),decision)}
 // Allow / Deny for one of your agents (its panel, or its thread in office-threads.js).
 function decideFor(a,decision){
   if(!a?.pending||!a.mine)return;
-  S.answers.set(a.id,{agentId:a.id,requestId:a.pending.requestId,decision,state:'sent',at:Date.now(),host:a.hostLabel||a.host||''});
-  S.reactions?.react(reactKey(a.id),decision);answerTicker();refreshPanel();
-  api('answer',{source:a.source,agentId:a.id,requestId:a.pending.requestId,decision})
-    .catch(e=>{answerResult({agentId:a.id,requestId:a.pending.requestId,decision,result:{ok:false,message:e.message}})});
+  const office=S,key=answerKey(a),action={source:a.source,agentId:a.id,requestId:a.pending.requestId,decision};
+  S.answers.set(key,{...action,state:'sent',at:Date.now(),host:a.hostLabel||a.host||''});
+  S.reactions?.react(key,decision);answerTicker();refreshPanel();
+  api('answer',action).catch(e=>{if(S===office)answerResult({...action,result:{ok:false,message:e.message}})});
 }
-function answerSent(a){const cur=S.answers.get(a.agentId);S.answers.set(a.agentId,{...cur,...a,state:cur?.state==='failed'?'sent':cur?.state||'sent',at:cur?.at||Date.now()});refreshPanel()}
+function answerSent(a){
+  const key=answerKey(a),cur=S.answers.get(key);
+  S.answers.set(key,{...cur,...a,state:cur?.state==='failed'?'sent':cur?.state||'sent',at:cur?.at||Date.now()});
+  if(!S.replay?.active)S.reactions?.react(key,a.decision);
+  refreshPanel();
+}
 function answerResult(a){
-  const cur=S.answers.get(a.agentId)||{},ok=!!a.result?.ok,next={...cur,...a,state:ok?'done':'failed'};
+  const key=answerKey(a),cur=S.answers.get(key)||{},ok=!!a.result?.ok,next={...cur,...a,state:ok?'done':'failed'};
   if(cur.requestId&&cur.requestId!==a.requestId)return;
   if(cur.state==='running'&&ok)next.state='running';
-  S.answers.set(a.agentId,next);
-  if(!ok||a.decision==='deny')S.reactions?.settle(reactKey(a.agentId));
+  S.answers.set(key,next);
+  if(!ok||a.decision==='deny')S.reactions?.settle(key);
   if(ok&&a.decision==='allow')answersSeen(S.live.get(S.meKey)||[]);
-  if(ok&&a.decision==='deny')setTimeout(()=>{if(S?.answers.get(a.agentId)===next){S.answers.delete(a.agentId);refreshPanel()}},ANSWER_DONE_MS);
+  if(ok&&a.decision==='deny')setTimeout(()=>{if(S?.answers.get(key)===next){S.answers.delete(key);refreshPanel()}},ANSWER_DONE_MS);
   refreshPanel();
 }
 // My agents' next report: an approved one running again with nothing pending is "Running…", then done.
 function answersSeen(agents){
-  for(const [id,ans] of S.answers){
+  for(const [key,ans] of S.answers){
     if(ans.decision!=='allow'||ans.state!=='done')continue;
-    const a=agents.find(x=>x.id===id);
-    if(!a){S.reactions?.settle(reactKey(id));continue}
+    const a=agents.find(x=>x.id===ans.agentId&&x.source===ans.source);
+    if(!a){S.reactions?.settle(key);continue}
     if(a.pending&&a.pending.requestId===ans.requestId)continue; // still on that prompt
     // Past that prompt: running again is "Running…"; anything else (idle, another prompt) just ends it.
-    ans.state=a.status==='running'&&!a.pending?'running':'gone';S.reactions?.settle(reactKey(id));
-    setTimeout(()=>{if(S?.answers.get(id)===ans){S.answers.delete(id);refreshPanel()}},ans.state==='running'?ANSWER_DONE_MS:0);
+    ans.state=a.status==='running'&&!a.pending?'running':'gone';S.reactions?.settle(key);
+    setTimeout(()=>{if(S?.answers.get(key)===ans){S.answers.delete(key);refreshPanel()}},ans.state==='running'?ANSWER_DONE_MS:0);
   }
 }
 // While anything is unanswered, the panel re-renders each second so "Still waiting…" appears on time.
@@ -1784,7 +1831,11 @@ function frame(dt,t,delta){
   S.chief?.frame();
   S.activity?.tick(animation.dt,animation.t);
   S.decor?.frame();
-  if(S.reactions)for(const c of S.clickables){const u=c.userData;if(u.kind==='agent'&&u.mascot)S.reactions.apply(u.member+'|'+u.id,u.mascot,animation.t)}
+  if(S.reactions)for(const c of S.clickables){
+    const u=c.userData;if(u.kind!=='agent'||!u.mascot)continue;
+    u.reactionKey??=u.source?answerKey(u):u.member+'|'+u.id;
+    S.reactions.apply(u.reactionKey,u.mascot,animation.t);
+  }
   if(!paused&&!S.place.is2d){
     // The camera works as if my deck were the ground, then rides up to it; the overview frames the whole world.
     S.rig.update(dt,rigPos.set(S.pos.x,S.pos.y-S.floor,S.pos.z),player.heading,player.vx,player.vz,cameraWalls(),overviewRadius(),

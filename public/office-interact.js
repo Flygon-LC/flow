@@ -31,6 +31,7 @@
 // The target is the nearest one in range that is roughly in front of your avatar or the camera (anything
 // within a metre counts whatever the angle), with priority deciding between close calls. Nothing fires
 // while typing: the caller only calls trigger() for E outside inputs.
+import {fadeIn} from './motion.js';
 import * as THREE from './vendor/three/three.module.min.js';
 
 export function createInteractions({scene,camera,stage,projection,player,facing,toast=()=>{},stale=()=>{},touch=()=>matchMedia('(pointer: coarse)').matches}){
@@ -93,8 +94,14 @@ export function createInteractions({scene,camera,stage,projection,player,facing,
       if(iso){ring.visible=false;p.y=Math.max(p.y,2.8);const a=iso(p);p.set(a.x,a.y,a.z)}
       else p.project(camera);
       if(p.z>1){prompt.hidden=true;return}
-      const label=(open?.id===target.id?'Close':text(target));
-      if(prompt.dataset.label!==label||prompt.dataset.touch!==String(touch())){prompt.dataset.label=label;prompt.dataset.touch=String(touch());prompt.innerHTML=`${touch()?'':'<kbd>E</kbd>'}<span></span>`;prompt.querySelector('span').textContent=label}
+      const closing=open?.id===target.id,label=closing?'Close':text(target),detail=closing?'':target.detail?.()||'';
+      if(prompt.dataset.label!==label||prompt.dataset.detail!==detail||prompt.dataset.touch!==String(touch())){
+        prompt.dataset.label=label;prompt.dataset.detail=detail;prompt.dataset.touch=String(touch());
+        prompt.innerHTML=`${touch()?'':'<kbd>E</kbd>'}<span><b></b>${detail?'<small></small>':''}</span>`;
+        prompt.querySelector('b').textContent=label;
+        if(detail)prompt.querySelector('small').textContent=detail;
+        fadeIn([prompt.querySelector('span')]);
+      }
       prompt.hidden=false;prompt.style.transform=`translate(${((p.x+1)/2*stage.clientWidth).toFixed(1)}px,${((1-p.y)/2*stage.clientHeight).toFixed(1)}px) translate(-50%,-100%)`;
     },
     dispose(){prompt.remove();scene.remove(ring);ring.geometry.dispose();ring.material.dispose();items.clear()},

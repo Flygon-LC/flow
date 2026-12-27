@@ -13,7 +13,7 @@
 //   flow inbox|workspace …                     tools/inbox.mjs, tools/env.mjs
 // Config: $XDG_CONFIG_HOME/flygon-flow/config.json (default ~/.config), written 0600; FLOW_URL,
 // FLOW_API_KEY and FLOW_ENV override it. The key is never printed.
-import {readFileSync,writeFileSync,mkdirSync,renameSync,chmodSync,realpathSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,renameSync,chmodSync,realpathSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {homedir} from 'node:os';
 import {spawn} from 'node:child_process';
@@ -63,6 +63,15 @@ function coerce(v,s={},name){
   if(t==='object'){try{return JSON.parse(v)}catch{throw `--${kebab(name)} must be JSON`}}
   return String(v);
 }
+// Only an explicit CLI --image @file can read a screenshot. JSON input and MCP arguments stay literal.
+function reviewImage(file){
+  const stat=statSync(file);
+  if(!stat.isFile()||!stat.size||stat.size>512*1024)throw '--image needs a PNG or JPEG file up to 512 KiB';
+  const bytes=readFileSync(file),head=bytes.toString('hex',0,8);
+  const type=head==='89504e470d0a1a0a'?'png':head.startsWith('ffd8ff')?'jpeg':'';
+  if(!type)throw '--image needs a PNG or JPEG file';
+  return `data:image/${type};base64,${bytes.toString('base64')}`;
+}
 // argv after the command words -> input, plus output options.
 export function parseArgs(op,argv,cfg={}){
   const props=op.input?.properties||{},find=k=>props[k]?k:props[camel(k)]?camel(k):Object.keys(props).find(p=>kebab(p)===k);
@@ -90,12 +99,14 @@ export function parseArgs(op,argv,cfg={}){
   pos.forEach((v,i)=>{input[slots[i]]=coerce(v,props[slots[i]],slots[i])});
   if(props.env&&input.env===undefined&&cfg.env)input.env=cfg.env;
   if(!opts.help){const missing=(op.input?.required||[]).filter(k=>input[k]===undefined);if(missing.length)throw `Missing ${missing.map(k=>k==='env'?'--env (or flow env use <id>)':'--'+kebab(k)).join(', ')}`}
+  if(!opts.help&&op.id==='office.review.publish'&&raw.image&&input.image.startsWith('@'))input.image=reviewImage(input.image.slice(1));
   return {input,...opts};
 }
 function opHelp(op){
   const props=op.input?.properties||{},req=new Set(op.input?.required||[]);
   const lines=[`flow ${words(op).join(' ')}  (${op.method} ${op.path}, ${op.scope||'read'})`,'',[op.summary,op.description].filter(Boolean).join('\n\n'),'','Options:'];
   for(const [k,s] of Object.entries(props)){const t=[].concat(s.type||'string').join('|');lines.push(`  --${kebab(k).padEnd(16)} ${(s.enum?s.enum.join('|'):t).padEnd(14)} ${req.has(k)?'required ':''}${s.description||''}`.trimEnd())}
+  if(op.id==='office.review.publish')lines.push('  --image @file.png                 attach a local PNG or JPEG up to 512 KiB');
   lines.push('  --json                            print the raw JSON answer','  --input <json|@file>              the whole input as JSON');
   for(const e of op.examples||[])lines.push('',`Example: ${e.title||''}`,`  ${JSON.stringify(e.input)}`);
   return lines.join('\n');

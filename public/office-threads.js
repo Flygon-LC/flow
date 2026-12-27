@@ -4,7 +4,7 @@
 // Staff is pinned first. Only you get any of this: the server sends threads, live steps and history to your own page.
 //
 //   const th=createThreads({root, meKey(), live() -> Map(member -> agents), post(body) -> POST steer (message, stop,
-//     history), toast(msg, bad), highlight(agentId|null), show(agentId), decide(agent, decision), answerOf(agentId)})
+//     history), toast(msg, bad), highlight(agentId|null), show(agentId, source), decide(agent, decision), answerOf(agent)})
 //   th.snapshot(list)     the snapshot's threads ([{source, items, counts, can}])
 //   th.threads(one)       a threads event: one source's index (gone: true when the source left)
 //   th.changed()          your live agents changed (an agents or live event): rows and the open thread follow
@@ -74,7 +74,7 @@ export function createThreads(o){
         <span class="of-th-badge ${st}">${STATE_ICON[st]||''}${esc(STATE_LABEL[st]||st)}${when&&st!=='done'?` ${esc(when)}`:''}</span>${st==='done'&&when?`<span class="of-th-when">${esc(when)}</span>`:''}</span>
       <span class="of-th-title">${unread?'<i class="of-th-unread" aria-label="Unread"></i>':''}${esc(pinned?(t.title&&t.title!=='Chief of Staff'?t.title:'Your Chief of Staff'):t.title)}</span>
       ${live?`<span class="of-th-live">${esc(liveLine(live))}</span>`:t.branch&&!pinned?`<span class="of-th-sub">${icon('branch',11)}${esc(t.branch)}</span>`:''}
-    </button>${inOffice?`<button type="button" class="of-th-show" data-th-show="${esc(t.id)}" aria-label="Show in office">${icon('cube3d',12)}<span>Show in office</span></button>`:''}</li>`;
+    </button>${inOffice?`<button type="button" class="of-th-show" data-th-show="${esc(t.id)}" data-th-src="${esc(t.source)}" aria-label="Show in office">${icon('cube3d',12)}<span>Show in office</span></button>`:''}</li>`;
   }
   function paintList(){
     const cos=chief(),hide=new Set(cos?[cos.id]:[]);
@@ -102,7 +102,7 @@ export function createThreads(o){
     const st=cos?(a.status==='running'?'working':a.status==='waiting'?'waiting':'done'):stateOf(source,id);
     return `${cos?'<span class="of-th-proj cos"><i></i>Chief of Staff</span>':chip(t?.project)}<b class="of-ts-title">${esc(cos?'Chief of Staff':t?.title||a?.title||'Thread')}</b>
       <span class="of-th-badge ${st}">${STATE_ICON[st]||''}${esc(STATE_LABEL[st]||st)}</span><span class="sp"></span>
-      ${a?`<button type="button" class="txt" data-th-show="${esc(id)}">${icon('cube3d',13)}Show in office</button>`:''}
+      ${a?`<button type="button" class="txt" data-th-show="${esc(id)}" data-th-src="${esc(source)}">${icon('cube3d',13)}Show in office</button>`:''}
       <button type="button" class="ib" data-th-act="closeThread" aria-label="Close (Esc)">${icon('x')}</button>`;
   }
   const text=s=>esc(s).replace(/\n/g,'<br>');
@@ -138,7 +138,7 @@ export function createThreads(o){
     }else if(a?.status==='running')html+=`<div class="of-ts-work live"><span class="of-ts-sum"><i class="of-th-spin"></i>Working…</span></div>`;
     // A prompt you can answer here.
     if(a?.pending){
-      const ans=o.answerOf?.(a.id),can=a.pending.can||[],asked=ans&&ans.requestId===a.pending.requestId&&ans.state!=='failed';
+      const ans=o.answerOf?.(a),can=a.pending.can||[],asked=ans&&ans.requestId===a.pending.requestId&&ans.state!=='failed';
       html+=`<div class="of-ts-ask"><b>${a.pending.kind==='question'?'It asks you':'Approval needed'}</b><p>${esc(a.pending.summary||'')}</p>
         ${can.length&&!asked?`<div class="of-btns">${can.includes('allow')?`<button type="button" class="txt primary" data-th-decide="allow">${icon('check',13)}Allow</button>`:''}${can.includes('deny')?`<button type="button" class="txt" data-th-decide="deny">${icon('ban',13)}Deny</button>`:''}</div>`
           :asked?`<p class="of-note">${ans.decision==='allow'?'Allowing':'Denying'}…</p>`:'<p class="of-note">Answer it in T3 Code.</p>'}</div>`;
@@ -244,7 +244,7 @@ export function createThreads(o){
 
   // ---------- events ----------
   side.addEventListener('click',e=>{
-    const show=e.target.closest('[data-th-show]');if(show){e.stopPropagation();o.show?.(show.dataset.thShow);return}
+    const show=e.target.closest('[data-th-show]');if(show){e.stopPropagation();o.show?.(show.dataset.thShow,show.dataset.thSrc);return}
     const row=e.target.closest('[data-th-open]');if(row){const id=row.dataset.thOpen,src=row.dataset.thSrc;if(current?.id===id&&current.source===src)closeThread();else openThread(id,src);return}
     const fold=e.target.closest('[data-th-fold]');if(fold){collapsed[fold.dataset.thFold]=!collapsed[fold.dataset.thFold];paint();return}
     if(e.target.closest('[data-th-act="close"]'))toggle(false);
@@ -254,7 +254,7 @@ export function createThreads(o){
   search.addEventListener('input',()=>{query=search.value;paint()});
   sheet.addEventListener('click',e=>{
     const ex=e.target.closest('[data-th-expand]');if(ex){const k=ex.dataset.thExpand;if(k!=='live'){if(expanded.has(k))expanded.delete(k);else expanded.add(k);paintSheet()}return}
-    const show=e.target.closest('[data-th-show]');if(show){o.show?.(show.dataset.thShow);return}
+    const show=e.target.closest('[data-th-show]');if(show){o.show?.(show.dataset.thShow,show.dataset.thSrc);return}
     const d=e.target.closest('[data-th-decide]');if(d&&current){const a=agentOf(current.source,current.id);if(a?.pending){o.decide?.(a,d.dataset.thDecide);schedule()}return}
     const act=e.target.closest('[data-th-act]')?.dataset.thAct;
     if(act==='closeThread')closeThread();else if(act==='older')loadOlder();else if(act==='stop')stop();

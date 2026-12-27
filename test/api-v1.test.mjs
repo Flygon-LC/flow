@@ -97,7 +97,7 @@ test('registry: every operation is documented, has examples and schemas, and the
   }
   const want=['envs.list','envs.get','charts.list','nodes.list','nodes.get','nodes.create','nodes.update','nodes.move','edges.list','edges.create','edges.update','edges.delete',
     'projects.list','projects.create','projects.update','items.list','items.get','items.create','items.update','cards.list','cards.get','cards.create','cards.update','cards.move','cards.deleted','cards.restore','labels.list','labels.create','search',
-    'agents.list','agents.get','agents.work','agents.create','agents.update','agents.delete','runners.list','runners.report','workflows.list','workflows.get','workflows.create','workflows.update','office.agents.report','office.agents.list','office.live.report','office.actions.wait','office.actions.result','proposals.list','proposals.approve','proposals.deny',
+    'agents.list','agents.get','agents.work','agents.create','agents.update','agents.delete','runners.list','runners.report','workflows.list','workflows.get','workflows.create','workflows.update','office.agents.report','office.agents.list','office.live.report','office.review.publish','office.actions.wait','office.actions.result','proposals.list','proposals.approve','proposals.deny',
     'shares.list','shares.preview','shares.create','shares.update','shares.revoke','shares.incoming','shares.requests.list','shares.requests.create','shares.requests.decide'];
   assert.deepEqual([...ids].sort(),want.sort());
   assert.equal(getOperation('nope'),null);
@@ -654,6 +654,13 @@ test('projects carry repos; the office operations report agents, long-poll answe
   r=await op('office.agents.list',{});
   assert.equal(r.body.agents[0].live.text,'Run: npm test');assert.deepEqual(r.body.threads.map(t=>[t.source,t.items.length,t.counts.settled]),[['bridge:test',2,4]]);
   assert.equal((await op('office.live.report',{source:'bridge:test',agents:[]},{key:'flow_ro'})).status,403,'streaming needs write');
+  const review={source:'bridge:test',agentId:running.id,status:'failed',title:'Sign-in redirects to the wrong page'};
+  assert.equal((await op('office.review.publish',review,{key:'flow_ro'})).status,403);
+  assert.equal((await op('office.review.publish',review,{key:'flow_bob'})).status,404);
+  assert.equal((await op('office.review.publish',{...review,status:'maybe'})).status,400);
+  r=await op('office.review.publish',review);
+  assert.equal(r.status,200);assert.equal(r.body.image,false);assert.equal(r.body.title,review.title);
+  assert.ok(!JSON.stringify((await op('office.agents.list',{})).body).includes(review.title),'even a write key cannot read back desk reviews');
   const h=office.history({by:OWNER.email,owner:OWNER.email,source:'bridge:test',agentId:'t3:idle'});
   assert.equal((await op('office.actions.wait',{source:'bridge:test'})).body.actions[0].kind,'history');
   r=await op('office.actions.result',{id:h.id,ok:true,message:'1 item',data:{items:[{role:'user',text:'Plan the launch'}],before:null,more:false}});

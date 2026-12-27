@@ -36,6 +36,14 @@ export function studioOrder(items){
   return scenery;
 }
 
+// On the far side wall, just above the rail and low enough to leave the next
+// room's screens clear. E, NPCs and the artwork use the same anchor.
+export function studioBoard(room){
+  const south=room.facing===Math.PI;
+  return {width:ROOM_BOARD.width,height:2,y:1.95,key:room.key,
+    ...toWorld(room,(south?1:-1)*(ROOM_W/2-.17),0),nx:south?1:0,nz:south?0:1};
+}
+
 export function studioPlan(keys,org=[]){
   // Grow the east side for large teams. Start a second desk bank before
   // expanding the floor. Keep the board, entrance and meeting room stable.
@@ -124,7 +132,7 @@ export function studioPlan(keys,org=[]){
     radius:Math.hypot(bounds.maxX+12,bounds.maxZ+12)/2,arriveAtSpawn:true,roomWalls:{back:false},
     sig:JSON.stringify([keys,ordered.map(a=>a.id)]),
     places:()=>places,plan:()=>({bounds,zones}),meetingAnchors:()=>[meeting],
-    boardAnchors:()=>({main,rooms:rooms.map(r=>({...ROOM_BOARD,key:r.key,...toWorld(r,0,-4.33),nx:Math.sin(r.facing),nz:Math.cos(r.facing)}))}),
+    boardAnchors:()=>({main,rooms:rooms.map(studioBoard)}),
     meterAnchors:()=>({main:officeMeterMount(mainWall,main.width),rooms:rooms.map(r=>({key:r.key,...roomMeterMount(r)}))}),
     doors:portals=>(portals||[]).slice(0,12).map((portal,i)=>({portal,x:east+1+i%4*1.95,z:end+1+Math.floor(i/4)*3,y:0,facing:Math.PI})),
   };

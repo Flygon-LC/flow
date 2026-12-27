@@ -1,4 +1,4 @@
-# Connect local coding agents to Flow’s 3D office
+# Connect local coding agents to Flow’s office
 
 Run the bridge on each computer where you use T3 Code, Claude Code, or Codex CLI. It reports your local agents to the office under the account that owns the Flow API key. The bridge reports about every three seconds. If a computer stops reporting, its agents disappear after 90 seconds.
 
@@ -33,7 +33,7 @@ Flow only shows other members an agent’s details when its repository matches a
    Remove-Variable flowKey
    ```
 
-4. Preview the payload locally, then start the bridge. Open **3D office** from **AgentFlow** in Flow.
+4. Preview the payload locally, then start the bridge. In **AgentFlow**, open **Office** and choose **Isometric Office** or **3D Yacht**.
 
    ```sh
    flow office bridge --once --dry-run
@@ -63,6 +63,18 @@ From your own T3 agent's panel in the office you can also send it a message (it 
 While an agent works, the bridge also streams what it is doing: its latest reasoning, tool call ("Run: npm test", "Read lib/auth.mjs") or partial reply, and its last 8 steps. It watches T3's database for any write and, about 150 ms after the last one, sends what changed (`POST /api/v1/office/live`, at most a few times a second); Claude Code sessions get theirs from the transcript tail with each report. With each report it also sends your T3 thread index as T3's sidebar groups it (Working, Waiting, Woke, Done, Snoozed, Settled; up to 150 threads, sent when it changes and once a minute). When you open a thread in the office, the bridge reads a page of its conversation from T3's database and sends it back (60 items at most, masked; Flow passes it to your browser and does not store it). A message from the office can go to any top-level thread in the index, idle ones too: `t3 thread send` starts a new turn there. All of it is masked like the transcript and shown to you only.
 
 The reporting user can answer supported T3 approvals in Flow. Open T3 Code or Claude Code to answer T3 questions, Claude Code prompts, and T3 requests that lack a reviewable approval summary. A delegated T3 thread with a pending prompt appears separately so Flow can show its prompt.
+
+## Review work at an agent’s desk
+
+Run `flow office agents list --json` while the bridge is running. Find the agent under `agents` and use its `source` and `id` in place of the examples below. If the CLI doesn’t recognize the command after a server update, run `flow refresh`.
+
+```sh
+flow office review publish --source "bridge:laptop" --agent-id "laptop:t3:thread-abc" --title "Checkout on mobile" --status passed --image "@checkout.png"
+```
+
+Choose `captured`, `passed`, `failed` or `handoff` to describe the result. Omit `--image` for a text update. The bridge never captures your screen. The command uploads the file you select, so check it for sensitive details first. Use a PNG or JPEG up to 512 KiB and 4096 pixels per side.
+
+Click the agent in either office or walk up and press **E**. Only the signed-in owner can see these reviews. Flow keeps up to five per live agent in server memory. They can expire sooner under load and disappear when the agent leaves or the server restarts.
 
 ## Chief of Staff (`--conductor`)
 

@@ -2,9 +2,10 @@
 // assignments, collisions and routes. Only the optional stereo output needs GL.
 import * as THREE from './vendor/three/three.module.min.js';
 import {toWorld} from './office-layout.js';
-import {studioPlan,project,unproject,TILE,studioOrder} from './office-studio-plan.js';
-import {surface,pen,wall,furnish,rug,decoration} from './office-studio-art.js';
+import {studioPlan,studioBoard,project,unproject,TILE,studioOrder} from './office-studio-plan.js';
+import {surface,pen,wall,furnish,rug,decoration,createMonitor} from './office-studio-art.js';
 import {kindOf} from './office-activity.js';
+import {reviewsOf} from './office-review-core.js';
 import {mascot,person,activity} from './office-studio-sprites.js';
 import {mascotKind,VENDOR_COLOR} from './office-mascots.js';
 import {defaultLook} from './office-look-core.js';
@@ -110,28 +111,45 @@ function shape(b,o){
     rect(-10,-49,21,49,ink);rect(-8,-47,17,44,'#98c2b8');line(-7,-19,7,-37,cream,2);line(-4,-16,6,-28,cream);return;
   }
   if(o.t==='roomBoard'){
-    const g=surface(184,69),a=pen(g);
-    a.rect(0,0,184,69,ink);a.rect(1,1,182,67,'#bc9767');a.rect(3,3,178,63,'#224535');
-    g.fillStyle=cream;g.textAlign='left';g.font='bold 9px monospace';g.fillText(o.board?.title||o.label,8,15,160);
+    const g=surface(184,48),a=pen(g);
+    a.rect(0,0,184,48,ink);a.rect(1,1,182,46,'#bc9767');a.rect(3,3,178,42,'#224535');
+    g.fillStyle=cream;g.textAlign='left';g.font='bold 9px monospace';g.fillText(o.board?.title||o.label,8,11,160);
     const lanes=o.board?.lanes||[],w=174/lanes.length;
     lanes.forEach((lane,i)=>{
-      const x=5+i*w;a.rect(x,18,w-2,3,['#df9059','#b4d782','#80b9aa'][i%3]);
+      const x=5+i*w;a.rect(x,12,w-2,2,['#df9059','#b4d782','#80b9aa'][i%3]);
       for(let j=0;j<3;j++){
-        const tile=lane.tiles[j],y=23+j*13;
-        a.rect(x,y,w-2,12,tile?'#f7f0ce':'#345842');
+        const tile=lane.tiles[j],y=15+j*10;
+        a.rect(x,y,w-2,9,tile?'#f7f0ce':'#345842');
         if(!tile)continue;
-        a.rect(x,y,3,12,tile.color);g.fillStyle=ink;g.font='bold 8px monospace';g.fillText('#'+tile.number+' '+tile.title.slice(0,7),x+4,y+9,w-8);
+        a.rect(x,y,3,9,tile.color);g.fillStyle=ink;g.font='bold 8px monospace';g.fillText('#'+tile.number+' '+tile.title.slice(0,7),x+4,y+8,w-8);
       }
     });
-    for(const s of [-1,1])rect(s*70-2,-17+o.axis*35*s,5,19,ink);
-    b.mount(g.canvas,0,0,.65,o.axis);return;
+    for(const s of [-1,1])rect(s*70-2,-24+o.axis*35*s,5,26,ink);
+    b.mount(g.canvas,0,0,.95,o.axis);return;
   }
   if(o.t==='decoration')return decoration(b,o);
   furnish(b,o);
 }
 
+// Several live sessions can share an AgentFlow console. Prefer the one waiting
+// for help, then the one at work. Break ties with the newest visible review.
+const priority={waiting:3,running:2,idle:1};
+export function studioSession(current,next){
+  if(!current)return next;
+  if(current.status!==next.status)return priority[next.status]>priority[current.status]?next:current;
+  return (reviewsOf(next)[0]?.at||'')>(reviewsOf(current)[0]?.at||'')?next:current;
+}
+// Fetch only the latest visible review, never on behalf of replay or a visitor.
+export function studioReview(state,session){
+  const review=!state.replay?.active&&reviewsOf(session)[0];
+  if(!review)return null;
+  const preview=review.image?state.reviewImage?.(session):null;
+  return {result:review.status,preview,opacity:preview?state.reviewOpacity?.(session)??1:0};
+}
+const sessionLabel=a=>a.private?'Private project':a.title||a.vendor||'Agent';
+
 export function createClassicWorld({scene}){
-  const tile=tiles(),stars=sky(),cache=new Map(),tmp=new THREE.Vector3();
+  const tile=tiles(),stars=sky(),cache=new Map(),tmp=new THREE.Vector3(),monitor=createMonitor();
   const view={du:0,dv:0,zoom:1,scale:1,w:1,h:1,left:0,top:0};
   let plan=studioPlan([]),fixed=[],drawn=[],hover=null,time=0,panX=0,panY=0,playerAt=null;
   let bloom=0,pulse=-5,bubbles=-5,previous=null;
@@ -176,8 +194,8 @@ export function createClassicWorld({scene}){
       if(o.t==='roomBoard'){
         const board=o.board;
         const column=board?.lanes?.[Math.floor((col-img.x+87)/(174/board.lanes.length))];
-        const y=row-img.y-Math.floor((col-img.x)*o.axis/2)+62;
-        const tile=y>=0&&y<39?column?.tiles?.[Math.floor(y/13)]:null;
+        const y=row-img.y-Math.floor((col-img.x)*o.axis/2)+56;
+        const tile=y>=0&&y<30?column?.tiles?.[Math.floor(y/10)]:null;
         return {kind:'',point,board:{near:true,tile,column,board:o.key},label:tile?.title||o.label};
       }
       if(o.action)return {...o.action,label:o.label,point};
@@ -275,7 +293,7 @@ export function createClassicWorld({scene}){
   }
 
   function collect(s){
-    const items=[],liveSeats=new Set();
+    const items=[],liveSeats=new Map();
     function add(o){
       const {u,v}=project(o.x,o.z,o.y||0);
       const y=v-(o.hop||0);
@@ -303,11 +321,12 @@ export function createClassicWorld({scene}){
     for(const obj of s.clickables){
       const u=obj.userData;
       if(u.kind!=='agent')continue;
-      const a=s.live.get(u.member)?.find(x=>x.id===u.id);
+      const a=s.live.get(u.member)?.find(x=>x.id===u.id&&x.source===u.source);
       if(!a)continue;
-      if(a.seat?.agent)liveSeats.add(a.seat.agent);
+      const seat=a.seat?.agent;
+      if(seat)liveSeats.set(seat,studioSession(liveSeats.get(seat),a));
       const p=obj.getWorldPosition(tmp);
-      bot(p,u.mascot.kind,a.status,u.phase,{kind:'agent',id:u.id,obj},a.private?'Private project':a.title||a.vendor||'Agent',u.children,VENDOR_COLOR[a.vendor],!a.private&&kindOf(a));
+      bot(p,u.mascot.kind,a.status,u.phase,{kind:'agent',id:u.id,obj},sessionLabel(a),u.children,VENDOR_COLOR[a.vendor],!a.private&&kindOf(a));
     }
     for(const [key,p] of s.people)human(p.obj,key,{kind:'person',obj:p.obj},p.self?'You':p.name,p);
     const roster=new Map((s.afList||[]).map(a=>[a.id,a]));
@@ -324,7 +343,7 @@ export function createClassicWorld({scene}){
     if(video)add({t:'share',x:plan.meeting.x,z:plan.meeting.z+3.4,w:4,d:.2,video,action:{kind:'share'},label:'View shared screen'});
     for(const o of fixed){
       const a=roster.get(o.id);
-      if(o.t==='workstation'&&a)add({...o,working:liveSeats.has(a.id),action:{kind:'af',id:o.id},label:a.name+' · AgentFlow'});
+      if(o.t==='workstation'&&a)add({...o,station:o,session:liveSeats.get(a.id),action:{kind:'af',id:o.id},label:a.name+' · AgentFlow'});
       else if(o.art==='cards'||o.art==='timeline')add({...o,counts:o.art==='cards'?s.boards?.wallLanes():null,action:{kind:'devops'},label:'Open DevOps board'});
       else if(o.t==='crest'||o.art==='map'||o.t==='water'||o.t==='saguaro')
         add({...o,action:{kind:'prop',id:o.art||o.t},label:({map:'Trace connections',crest:'Flow',water:'Water cooler',saguaro:'Saguaro'})[o.art||o.t]});
@@ -338,8 +357,9 @@ export function createClassicWorld({scene}){
         add({t:'closed',...r.entrance,w:side?3:.12,d:side?.12:3,h:1.6,label:r.member.name+' · Knock to enter'});
       }
       for(const d of r.desks?.userData.entries.values()||[]){
-        const p=d.getWorldPosition(tmp);
-        add({t:'workstation',x:p.x,z:p.z,w:r.facing===Math.PI?1.7:.8,d:r.facing===Math.PI?.8:1.7,h:.76});
+        const p=d.getWorldPosition(tmp),{agent,mascot}=d.userData;
+        add({t:'workstation',x:p.x,z:p.z,w:r.facing===Math.PI?1.7:.8,d:r.facing===Math.PI?.8:1.7,h:.76,
+          station:d,session:agent,action:{kind:'agent',id:agent.id,obj:mascot},label:sessionLabel(agent)});
       }
       for(const cup of r.desks?.userData.lounge||[]){
         const side=r.facing===Math.PI;
@@ -347,18 +367,25 @@ export function createClassicWorld({scene}){
       }
       if(r.member.me)add({t:'mirror',...toWorld(room,5.58,2.6),w:.36,d:.86,action:{kind:'mirror'},label:'Edit your look'});
       if(r.studioDesk)add(r.studioDesk);
-      const board=s.boards?.viewFor(key);
-      add({t:'roomBoard',key,board,axis:r.facing===Math.PI?1:-1,...toWorld(room,0,-4.32),w:r.facing===Math.PI?9:.2,d:r.facing===Math.PI?.2:9,label:r.member.name+' · DevOps'});
+      const board=s.boards?.viewFor(key),at=studioBoard(room);
+      add({t:'roomBoard',key,board,axis:at.nz?1:-1,x:at.x,z:at.z,w:at.nz?9:.2,d:at.nz?.2:9,label:r.member.name+' · DevOps'});
       for(const prop of s.decor?.studioProps(key)||[]){
         const spec=CATALOGUE[prop.kind];if(!spec)continue;
         const t=({'plant-fern':'plant','plant-tree':'plant','plant-cactus':'saguaro',sofa:'sofa',armchair:'sofa','standing-desk':'workstation',rug:'rug'})[prop.kind]||'decoration';
         const turn=(prop.rot%2===1)!==(room.facing!==Math.PI);
-        add({t,...toWorld(room,prop.x,prop.z),w:turn?spec.d:spec.w,d:turn?spec.w:spec.d,h:spec.h,color:prop.color,text:prop.text,prop,alpha:prop.ghost?.65:1});
+        // Use the rail under the board for wall pieces saved in either world.
+        const rail=spec.wall&&prop.rot===(at.nx?3:1);
+        add({t,...toWorld(room,rail?prop.x*.96:prop.x,prop.z),y:rail?-.91:0,w:turn?spec.d:spec.w,d:turn?spec.w:spec.d,h:spec.h,color:prop.color,text:prop.text,prop,alpha:prop.ghost?.65:1});
       }
     }
     const meters=plan.meterAnchors();
     for(const p of [meters.main,...meters.rooms])add({t:'meter',x:p.x,z:p.z,w:.8,d:.32,action:{kind:'gauge',id:p.key||'office'},label:p.key?'Room meter':'Office meter'});
     return studioOrder(items);
+  }
+  function drawSprite(b,o){
+    const {img}=o;
+    b.g.drawImage(img.canvas,-img.x,-img.y);
+    if(o.session)monitor(b,o,time);
   }
   function drawPiece(b,o){
     const {g,rect,oval,line}=b,{u,v,img,t}=o;
@@ -375,10 +402,10 @@ export function createClassicWorld({scene}){
       const x=o.cutaway.u-u,y=o.cutaway.v-v-34;
       const aperture=()=>{g.moveTo(x+18,y);g.ellipse(x,y,18,25,0,0,Math.PI*2)};
       g.save();g.beginPath();g.rect(-img.x,-img.y,img.canvas.width,img.canvas.height);aperture();g.clip('evenodd');
-      g.drawImage(img.canvas,-img.x,-img.y);g.restore();
+      drawSprite(b,o);g.restore();
       g.save();g.beginPath();aperture();g.clip();g.globalAlpha=.2;
-      g.drawImage(img.canvas,-img.x,-img.y);g.restore();
-    }else g.drawImage(img.canvas,-img.x,-img.y);
+      drawSprite(b,o);g.restore();
+    }else drawSprite(b,o);
     if(t==='share')g.drawImage(o.video,-48,-80,96,54);
     if(t==='crest'){
       const size=time-pulse<1?14:7+round(Math.sin(time*3)*1.5);
@@ -389,8 +416,7 @@ export function createClassicWorld({scene}){
       }
     }
     if(t==='workstation'){
-      if(o.working){rect(-10,-47,10,2,'#46934e');rect(-10,-47,2+round(time*7)%9,2,glow)}
-      if(Math.sin(time*5+o.x)>.15)rect(o.w>2?3:9,-15-o.h*24,2,2,glow);
+      if(!o.session&&Math.sin(time*5+o.x)>.15)rect(o.w>2?3:9,-15-o.h*24,2,2,glow);
       if(o.w>2)for(let i=0;i<2;i++){
         const j=(time*8+i*7)%14;rect(10+Math.sin(j*.5),-21-j,2,2,'#fffce1af');
       }
@@ -454,6 +480,8 @@ export function createClassicWorld({scene}){
         }
       }
       if(pens.length>1)layer=Math.max(layer,clamp(Math.floor((o.v-view.top)*4/view.h),0,3));
+      // Compose private pixels only for visible desks, never into the shared scenery cache.
+      if(o.session)Object.assign(o,studioReview(state,o.session));
       drawPiece(pens[layer],o);
     }
   }

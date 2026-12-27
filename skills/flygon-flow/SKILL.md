@@ -25,7 +25,7 @@ You need a Flow server URL, an environment id and a personal API key (`flow_…`
 5. **On a conflict** (`409`), read again and reapply your change. Never overwrite a human's newer edit.
 6. Errors carry `status`, `code` and `message`. Report the `message` to the user rather than guessing.
 
-## Operations (58)
+## Operations (59)
 
 ### Environments
 
@@ -147,6 +147,7 @@ You need a Flow server URL, an environment id and a personal API key (`flow_…`
 | `office.agents.report` | `office_agents_report` | `PUT /api/v1/office/agents` | write | Report your live coding agents |
 | `office.agents.list` | `office_agents_list` | `GET /api/v1/office/agents` | read | List your reported agents |
 | `office.live.report` | `office_live_report` | `POST /api/v1/office/live` | write | Stream what your agents are doing |
+| `office.review.publish` | `office_review_publish` | `POST /api/v1/office/review` | write | Post a result or screenshot to your agent’s desk |
 | `office.actions.wait` | `office_actions_wait` | `GET /api/v1/office/actions` | write | Wait for answers to your agents' prompts |
 | `office.actions.result` | `office_actions_result` | `POST /api/v1/office/actions/{id}` | write | Say how an answer went |
 
@@ -783,6 +784,19 @@ curl -sS -X POST "$FLOW_URL/api/v1/office/live" \
   -H "Authorization: Bearer $FLOW_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"source":"bridge:laptop","agents":[{"id":"laptop:t3:thread-abc","live":{"phase":"tool","text":"Run: npm test","steps":[{"kind":"thinking","text":"Checking the redirect","at":"2026-10-29T17:00:00.000Z"},{"kind":"tool","text":"Run: npm test","at":"2026-10-29T17:00:00.000Z"}]}}]}'
+```
+
+### Report a failed check
+
+MCP: call `office_review_publish` with `{"source":"bridge:laptop","agentId":"laptop:t3:thread-abc","title":"Sign-in redirects to the wrong page","status":"failed"}`
+
+```sh
+flow office review publish --input '{"source":"bridge:laptop","agentId":"laptop:t3:thread-abc","title":"Sign-in redirects to the wrong page","status":"failed"}'
+
+curl -sS -X POST "$FLOW_URL/api/v1/office/review" \
+  -H "Authorization: Bearer $FLOW_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"source":"bridge:laptop","agentId":"laptop:t3:thread-abc","title":"Sign-in redirects to the wrong page","status":"failed"}'
 ```
 
 ### An answer

@@ -35,7 +35,7 @@ export function deskPanel(af,sitting,{desk,nameOf=()=>'',vendorName=v=>v,me=''}=
   const card=c=>`<li><b>#${esc(c.number)}</b> ${esc(c.title)}<span>${esc(columnName(c.column))}</span></li>`;
   const who=sitting.map(({member,agent:a})=>{
     const what=a.private?'Private project':a.seat?.card?`#${a.seat.card.number} ${a.seat.card.title}`:a.title||vendorName(a.vendor);
-    return `<li><button type="button" class="of-seat ${esc(a.status)}" data-seat-agent="${esc(a.id)}" data-seat-member="${esc(member)}"><i class="of-sd"></i>${esc(what)}<span>${esc(vendorName(a.vendor))} · ${esc(member===me?'You':nameOf(member))}</span></button></li>`;
+    return `<li><button type="button" class="of-seat ${esc(a.status)}" data-seat-agent="${esc(a.id)}" data-seat-member="${esc(member)}" data-source="${esc(a.source)}"><i class="of-sd"></i>${esc(what)}<span>${esc(vendorName(a.vendor))} · ${esc(member===me?'You':nameOf(member))}</span></button></li>`;
   }).join('');
   let html=`<div class="of-desk"><div class="of-dh">At the desk now</div>${who?`<ul>${who}</ul>`:`<p class="of-note">Nobody: no live session is working on ${esc(af.name)}'s cards.</p>`}`;
   if(desk){

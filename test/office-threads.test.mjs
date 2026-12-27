@@ -146,6 +146,29 @@ async function office(){
 }
 const SECRET_WORDS=['Checking the UAT cards','Plan the launch','Old thing','What is in UAT','18 cards are in UAT'];
 
+test('desk reviews reach the owner’s signed-in pages only, including on reconnect or report refresh',async()=>{
+  const o=await office();
+  const report={source:src,agents:[AGENT]},post={source:src,agentId:AGENT.id,title:'Checkout at 360 px',status:'handoff'};
+  o.st.report(ann,report);
+  try{
+    const first=o.st.publishReview(ann,post);
+    const streams=await Promise.all(['ann','bo','cy','key'].map(o.open));
+    const [owner,...others]=await Promise.all(streams.map(s=>o.next(s,'snapshot')));
+    const key=owner.data.me.key;
+    assert.deepEqual(owner.data.live[key][0].reviews,[first]);
+    for(const s of others)assert.equal(s.data.live[key][0].reviews,undefined);
+    const second=o.st.publishReview(ann,{...post,status:'passed'});
+    assert.deepEqual((await o.next(streams[0],'agents')).data.agents[0].reviews,[second,first]);
+    o.st.report(ann,{...report,agents:[{...AGENT,status:'idle'}]});
+    const [me,...rest]=await Promise.all(streams.map(s=>o.next(s,'agents')));
+    assert.deepEqual(me.data.agents[0].reviews,[second,first]);
+    for(const s of rest){
+      assert.equal(s.data.agents[0].status,'idle','no other viewer was notified of a post');
+      assert.equal(s.data.agents[0].reviews,undefined);
+    }
+  }finally{o.close()}
+});
+
 test('live channel: only the owner\'s signed-in page gets live steps, threads and history pages',async()=>{
   const o=await office();
   o.st.report(ann,{source:src,agents:[AGENT],threads:THREADS});

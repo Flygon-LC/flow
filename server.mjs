@@ -1518,7 +1518,7 @@ async function officeApi(req,res){
     catch(e){console.error('office alerts failed',cloudError(e));if(!res.headersSent)json(res,500,{error:'Could not open office alerts'});else res.end()}
     return true;
   }
-  const m=/^\/api\/office\/([A-Za-z0-9-]{1,64})\/(events|presence|say|emote|answer|steer|status|look|history|rtc|knock|admit|enter|decorate)$/.exec(u.pathname);
+  const m=/^\/api\/office\/([A-Za-z0-9-]{1,64})\/(?:(events|presence|say|emote|answer|steer|status|look|history|rtc|knock|admit|enter|decorate)|review\/([a-f0-9-]{36}))$/.exec(u.pathname);
   if(!m){json(res,404,{error:'Not found'});return true}
   // The events stream also takes an API key (read scope, for that environment), e.g. a dashboard watching the office.
   const keyed=m[2]==='events'&&!!req.headers.authorization;
@@ -1526,13 +1526,22 @@ async function officeApi(req,res){
   let user;
   if(keyed){const a=await apiAuth(req);if(!a||!a.scopes.some(x=>x==='read'||x==='write'||x==='admin')||(a.user.key&&!keyAllows(a.user.key,'read',m[1]))){json(res,401,{error:'Invalid or expired API key'});return true}user={...a.user,name:(await personName(a.user.email))}}
   else{user=await requireUser(req,res);if(!user)return true}
-  let [,envId,what]=m;
-  if(what==='history'&&(user.token||user.key)){json(res,401,{error:'Sign in to continue'});return true}
+  let [,envId,what,reviewId]=m;
+  if((what==='history'||reviewId)&&(user.token||user.key||(reviewId&&req.headers.authorization))){json(res,401,{error:'Sign in to continue'});return true}
   // An opened shared environment's office (share-<shareId>) is its owner environment's office: one office for everyone.
   const virtual=core.parseOpenedEnv(envId)?envId:null;
   if(virtual){const o=keyed?null:await openedShare(virtual,user);if(!o?.share){json(res,404,{error:'Not found'});return true}envId=o.share.ownerEnv}
-  const access=await (what==='history'||what==='events'?officeAccessNow:officeAccess)(envId,user);
+  const access=await (what==='history'||what==='events'||reviewId?officeAccessNow:officeAccess)(envId,user);
   if(!access.ok){json(res,404,{error:'Not found'});return true}
+  // Only an agent's owner can fetch its review image, while it is still reporting.
+  if(reviewId){
+    if(req.method!=='GET'){res.writeHead(405,{Allow:'GET'});res.end();return true}
+    const file=officeState.reviewImage(user.email,reviewId);
+    if(!file){json(res,404,{error:'Not found'});return true}
+    res.writeHead(200,{'Content-Type':file.type,'Content-Length':file.bytes.length,'Cache-Control':'private, no-store',
+      'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
+    res.end(file.bytes);return true;
+  }
   if(what==='history'){
     if(req.method!=='GET'){res.writeHead(405,{Allow:'GET'});res.end();return true}
     res.setHeader('Cache-Control','private, no-store');

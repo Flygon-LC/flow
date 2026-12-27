@@ -15,6 +15,12 @@ import {esc} from './ui.js';
 import {chatBlocks, liveLine} from './office-threads-core.js';
 
 export const MESSAGE_MAX=2000;
+const deskKey=(source,id)=>JSON.stringify([source,id]);
+const ASK=[
+  ['Progress','What have you changed so far, and what is left to do?'],
+  ['Blockers','What is blocking you? Tell me what decision or help you need.'],
+  ['Review','Review the latest changes. Which checks passed, which failed, and what still needs verification?'],
+];
 const KEEP=3; // the latest messages and stops shown under the box
 const time=at=>{const d=new Date(at);return Number.isFinite(d.getTime())?d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):''};
 
@@ -43,14 +49,14 @@ export function createSteer({post,toast=()=>{}}){
   const isSteer=a=>a?.kind==='message'||a?.kind==='stop';
   function track(a,state){
     if(!isSteer(a))return;
-    const l=list(a.agentId);let x=l.find(s=>s.id===a.id)||l.find(s=>!s.id&&s.kind===a.kind&&(a.kind==='stop'||s.text===a.text));
+    const key=deskKey(a.source,a.agentId),l=list(key);let x=l.find(s=>s.id===a.id)||l.find(s=>!s.id&&s.kind===a.kind&&(a.kind==='stop'||s.text===a.text));
     if(!x){x={kind:a.kind,text:a.text||''};l.push(x)}
     Object.assign(x,{id:a.id,state:a.result?'done':state,result:a.result||x.result,at:a.at});
     if(l.length>KEEP)l.splice(0,l.length-KEEP);
-    for(const [id,b] of boxes)if(id===a.agentId)paint(b);
+    if(boxes.has(key))paint(boxes.get(key));
   }
   function paint(b){
-    const a=b.agent,l=list(a.id);
+    const a=b.agent,l=list(b.key);
     b.el.querySelector('.of-steps').innerHTML=l.map(x=>stepHtml(x,a.host)).join('');
     const tx=b.el.querySelector('.of-tx-wrap');
     if(tx){const sig=JSON.stringify(a.transcript||[]);if(sig!==b.sig){const end=tx.scrollHeight-tx.scrollTop-tx.clientHeight<24||!b.sig;b.sig=sig;tx.innerHTML=transcriptHtml(a.transcript);if(end)tx.scrollTop=tx.scrollHeight}}
@@ -59,9 +65,12 @@ export function createSteer({post,toast=()=>{}}){
     now.hidden=!live;
     if(live){const line=liveLine(live);const html=`<span class="of-dot"></span><span class="of-now-line" data-tip="${esc(line)}">${esc(line)}</span>`;if(now.innerHTML!==html)now.innerHTML=html}
     const can=a.can||[],stop=b.el.querySelector('.of-stop');
-    b.el.querySelector('.of-msg').hidden=!can.includes('message');
+    const message=can.includes('message');
+    b.el.querySelector('.of-compose').hidden=!message;
+    b.el.querySelector('[data-steer=send]').hidden=!message;
     const stopping=l.some(x=>x.kind==='stop'&&(x.state==='pending'||x.state==='sent'));
     stop.hidden=!can.includes('stop')||a.status==='idle';
+    b.el.querySelector('.of-msg').hidden=!message&&stop.hidden;
     stop.innerHTML=b.confirm?`<span>Stop this agent's turn?</span><button type="button" class="txt danger" data-steer="stopYes">Stop it</button><button type="button" class="txt" data-steer="stopNo">Keep going</button>`
       :`<button type="button" class="txt" data-steer="stop"${stopping?' disabled':''}>${icon('ban',13)}${stopping?'Stopping…':'Stop'}</button>`;
     const n=b.input.value.length;b.el.querySelector('.of-count').textContent=n>MESSAGE_MAX-200?`${n} / ${MESSAGE_MAX}`:'';
@@ -70,7 +79,7 @@ export function createSteer({post,toast=()=>{}}){
   async function send(b,kind){
     const a=b.agent,text=kind==='message'?b.input.value.trim():'';
     if(kind==='message'&&(!text||text.length>MESSAGE_MAX))return;
-    const x={kind,text,state:'pending'};const l=list(a.id);l.push(x);if(l.length>KEEP)l.shift();
+    const x={kind,text,state:'pending'};const l=list(b.key);l.push(x);if(l.length>KEEP)l.shift();
     if(kind==='message'){b.input.value='';}
     b.confirm=false;paint(b);
     try{const r=await post({kind,source:a.source,agentId:a.id,...kind==='message'?{text}:{}});if(!x.id){x.id=r.id;if(x.state==='pending')x.state=r.result?'done':'sent';x.result=r.result}}
@@ -78,31 +87,41 @@ export function createSteer({post,toast=()=>{}}){
     paint(b);
   }
   function box(a){
-    let b=boxes.get(a.id);if(b)return b;
+    const key=deskKey(a.source,a.id);let b=boxes.get(key);if(b)return b;
     const el=document.createElement('div');el.className='of-steer';
-    el.innerHTML=`<div class="of-now" hidden aria-live="polite"></div><div class="of-tx-wrap" tabindex="0" aria-label="Conversation, newest last"></div>
-      <form class="of-msg"><label class="of-sr" for="of-steer-${esc(a.id)}">Message</label>
-        <textarea id="of-steer-${esc(a.id)}" rows="2" maxlength="${MESSAGE_MAX}" placeholder="Message… Enter sends" autocomplete="off"></textarea>
-        <div class="of-msg-row"><span class="of-count" aria-live="polite"></span><button type="submit" class="txt primary" data-steer="send" data-tip="Send">${icon('send',13)}Send</button></div></form>
-      <div class="of-stop"></div><ul class="of-steps" aria-live="polite"></ul>`;
-    b={el,agent:a,input:el.querySelector('textarea'),confirm:false,sig:''};
+    el.innerHTML=`<div class="of-tx-wrap" tabindex="0" aria-label="Conversation, newest last"></div>
+      <div class="of-now" hidden aria-live="polite"></div>
+      <form class="of-msg"><div class="of-compose">
+        <div class="of-ask" role="group" aria-label="Draft a question">${ASK.map(([name,q],i)=>`<button type="button" data-ask="${i}" data-tip="${esc(q)}">${name}</button>`).join('')}</div>
+        <label class="of-sr" for="of-steer-${esc(a.id)}">Message</label>
+        <textarea id="of-steer-${esc(a.id)}" rows="2" maxlength="${MESSAGE_MAX}" placeholder="Message… Enter sends" autocomplete="off"></textarea></div>
+        <div class="of-msg-row"><div class="of-stop"></div><span class="of-count" aria-live="polite"></span><button type="submit" class="txt primary" data-steer="send" data-tip="Send">${icon('send',13)}Send</button></div></form>
+      <ul class="of-steps" aria-live="polite"></ul>`;
+    b={el,key,agent:a,input:el.querySelector('textarea'),confirm:false,sig:''};
     b.input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send(b,'message')}});
     b.input.addEventListener('input',()=>paint(b));
     el.querySelector('form').addEventListener('submit',e=>{e.preventDefault();send(b,'message')});
-    el.addEventListener('click',e=>{const s=e.target.closest('[data-steer]')?.dataset.steer;
+    el.addEventListener('click',e=>{
+      const ask=e.target.closest('[data-ask]');
+      if(ask){
+        const input=b.input,text=(input.value.trim()?'\n':'')+ASK[ask.dataset.ask][1];
+        if(input.value.length+text.length>MESSAGE_MAX){toast('There is no room left in this draft.',true);return}
+        input.focus();input.setRangeText(text,input.value.length,input.value.length,'end');paint(b);return;
+      }
+      const s=e.target.closest('[data-steer]')?.dataset.steer;
       if(s==='stop'){b.confirm=true;paint(b);el.querySelector('[data-steer="stopNo"]')?.focus()}
       else if(s==='stopNo'){b.confirm=false;paint(b);el.querySelector('[data-steer="stop"]')?.focus()}
       else if(s==='stopYes')send(b,'stop');});
-    boxes.set(a.id,b);return b;
+    boxes.set(key,b);return b;
   }
   return {
     isSteer,track,
-    before(panel){const el=document.activeElement;const b=[...boxes.values()].find(x=>x.el.contains(el));focus=b&&panel.contains(b.el)?{id:b.agent.id,input:el===b.input,start:b.input.selectionStart,end:b.input.selectionEnd,el}:null},
+    before(panel){const el=document.activeElement;const b=[...boxes.values()].find(x=>x.el.contains(el));focus=b&&panel.contains(b.el)?{key:b.key,input:el===b.input,start:b.input.selectionStart,end:b.input.selectionEnd,el}:null},
     attach(slot,a){
       if(!slot)return;
-      if(!a.mine||(!a.transcript&&!a.can?.length&&!a.live)){slot.remove();return}
-      const b=box(a);b.agent=a;slot.replaceWith(b.el);paint(b);
-      if(focus?.id===a.id){if(focus.input){b.input.focus({preventScroll:true});b.input.setSelectionRange(focus.start,focus.end)}else if(b.el.contains(focus.el))focus.el.focus({preventScroll:true})}
+      if(!a.mine||(!a.transcript&&!a.can?.length&&!a.live)){slot.replaceChildren();slot.hidden=true;return}
+      const b=box(a);b.agent=a;slot.hidden=false;if(b.el.parentNode!==slot)slot.replaceChildren(b.el);paint(b);
+      if(focus?.key===b.key){if(focus.input){b.input.focus({preventScroll:true});b.input.setSelectionRange(focus.start,focus.end)}else if(b.el.contains(focus.el))focus.el.focus({preventScroll:true})}
       focus=null;
     },
   };

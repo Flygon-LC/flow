@@ -72,7 +72,7 @@ export function createActivity(office){
   const loungeSpot=()=>({x:LOUNGE.x+0.2,z:LOUNGE.z});
   const basic=c=>new THREE.MeshBasicMaterial({color:c}),lam=(c,o={})=>new THREE.MeshLambertMaterial({color:c,flatShading:true,...o});
   const G={box:office.M.box,ico:office.M.ico,ico1:office.M.ico1,cyl:new THREE.CylinderGeometry(1,1,1,8),ring:new THREE.TorusGeometry(1,0.16,6,18),thin:new THREE.TorusGeometry(1,0.05,4,24),disc:new THREE.CircleGeometry(1,18),cone:office.M.cone};
-  const K={paper:lam('#fbfaf5'),cover:lam('#c0563b'),key:lam('#2a312e'),code:basic('#bfe8cf'),green:basic('#5fd38a'),glass:lam('#cfe6ff',{transparent:true,opacity:.38,depthWrite:false}),
+  const K={paper:lam('#fbfaf5'),cover:lam('#c0563b'),green:basic('#5fd38a'),glass:lam('#cfe6ff',{transparent:true,opacity:.38,depthWrite:false}),
     brass:lam('#c99a3c'),cloud:lam('#ffffff',{transparent:true,opacity:.95}),sea:lam('#4c9be8'),land:lam('#5fae6e'),ringM:lam('#e6edf5'),bubble:lam('#ffffff',{transparent:true,opacity:.75}),
     hand:lam('#f4ede4'),counter:lam('#8c6a4f'),machine:lam('#39413e'),light:basic('#ff6b4a'),mug:lam('#f3efe6'),coffee:lam('#5a3a22'),leaf:lam('#5f9e6e'),pot:lam('#c7b299'),rug:lam('#000',{transparent:true,opacity:.07,depthWrite:false})};
   const W=office.roomW,D=office.roomD,LOUNGE=new V(-W/2+1.7,0,D/2-1.6);
@@ -91,11 +91,8 @@ export function createActivity(office){
   // ---------- props, built on first use, children of the mascot (its forward is +z, towards its desk) ----------
   const BUILD={
     edit(){const g=new THREE.Group(),body=K.hand;
-      g.add(part(G.box,K.key,[0,0.79,0.5],[0.62,0.03,0.2]));
-      const l=part(G.ico,body,[-0.13,0.85,0.46],[0.075,0.06,0.075]),r=part(G.ico,body,[0.13,0.85,0.46],[0.075,0.06,0.075]);g.add(l,r);
-      const lines=[0,1,2,3].map(i=>{const b=part(G.box,K.code,[-0.3,1.24-i*0.1,1.05],[0.3,0.035,0.01]);g.add(b);return b});
-      g.userData.tick=(t,s)=>{const a=Math.max(0,Math.sin(t*17+s*9)),b=Math.max(0,Math.sin(t*17+s*9+Math.PI));l.position.y=0.85+a*0.06;r.position.y=0.85+b*0.06;
-        lines.forEach((x,i)=>{const w=0.12+((Math.sin(t*1.7+i*1.9+s*5)+1)/2)*0.45;x.scale.x=w;x.position.x=0.3-w/2})};return g},
+      const l=part(G.ico,body,[-0.13,0.85,0.54],[0.075,0.06,0.075]),r=part(G.ico,body,[0.13,0.85,0.54],[0.075,0.06,0.075]);g.add(l,r);
+      g.userData.tick=(t,s)=>{const a=Math.max(0,Math.sin(t*17+s*9)),b=Math.max(0,Math.sin(t*17+s*9+Math.PI));l.position.y=0.85+a*0.06;r.position.y=0.85+b*0.06};return g},
     read(){const g=new THREE.Group(),book=new THREE.Group();book.position.set(0,1.22,0.5);g.add(book);
       book.add(part(G.box,K.cover,[0,-0.01,0],[0.5,0.02,0.32]));
       const L=part(G.box,K.paper,[-0.12,0.01,0],[0.23,0.015,0.3]),R=part(G.box,K.paper,[0.12,0.01,0],[0.23,0.015,0.3]);L.rotation.z=0.18;R.rotation.z=-0.18;book.add(L,R);
@@ -106,11 +103,11 @@ export function createActivity(office){
       const ring=part(G.ring,K.brass,[0,0,0],[0.15,0.15,0.15]),lens=part(G.disc,K.glass,[0,0,0],[0.14,0.14,0.14]),handle=part(G.cyl,K.machine,[0.15,-0.15,0],[0.03,0.22,0.03]);
       handle.rotation.z=Math.PI/4;m.add(ring,lens,handle);
       g.userData.tick=(t,s)=>{const a=Math.sin(t*1.8+s*6);m.position.set(a*0.38,0.98+Math.abs(Math.cos(t*1.8+s*6))*0.08,0.62);m.rotation.set(-0.35,a*0.5,a*0.25)};return g},
-    run(){const g=new THREE.Group(),p=new THREE.Group();p.position.set(0,1.1,1.06);g.add(p);
+    run(){const g=new THREE.Group(),p=new THREE.Group();p.position.set(0,1.72,1.06);g.add(p);
       const c1=part(G.box,K.green,[-0.24,0.05,0],[0.11,0.025,0.01]),c2=part(G.box,K.green,[-0.24,-0.01,0],[0.11,0.025,0.01]);c1.rotation.z=-0.6;c2.rotation.z=0.6;
       const cursor=part(G.box,K.green,[-0.08,-0.06,0],[0.1,0.025,0.01]);p.add(c1,c2,cursor);
       const out=[0,1,2].map(i=>{const b=part(G.box,K.green,[0,1.45,1.0],[0.22,0.03,0.03]);g.add(b);return b});
-      g.userData.tick=(t,s)=>{cursor.visible=((t*2.2+s)%1)<0.55;out.forEach((b,i)=>{const k=((t*0.7+i/3+s)%1);b.position.set(-0.1+((i*37+Math.floor(t*0.7+i/3+s)*13)%5)*0.05,1.38+k*0.55,1.0);const sc=k<0.8?1:Math.max(0,(1-k)*5);b.scale.set(0.08+((i*7)%3)*0.06,0.03*sc,0.03*sc)})};return g},
+      g.userData.tick=(t,s)=>{cursor.visible=((t*2.2+s)%1)<0.55;out.forEach((b,i)=>{const k=((t*0.7+i/3+s)%1);b.position.set(-0.1+((i*37+Math.floor(t*0.7+i/3+s)*13)%5)*0.05,1.82+k*0.55,1.0);const sc=k<0.8?1:Math.max(0,(1-k)*5);b.scale.set(0.08+((i*7)%3)*0.06,0.03*sc,0.03*sc)})};return g},
     test(u){const g=new THREE.Group(),tube=new THREE.Group();tube.position.set(0.34,1.0,0.42);g.add(tube);
       const liquid=lam('#7fd1a0',{emissive:'#000000'}),mesh=part(G.cyl,liquid,[0,-0.07,0],[0.05,0.16,0.05]);mesh.userData.own=true;u.own.push(liquid);
       tube.add(part(G.cyl,K.glass,[0,0,0],[0.065,0.34,0.065]),mesh,part(G.cyl,K.glass,[0,0.18,0],[0.085,0.02,0.085]));

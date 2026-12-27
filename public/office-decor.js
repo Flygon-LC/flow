@@ -300,7 +300,12 @@ export function createDecor(office){
   function syncButton(){
     const btn=office.root().querySelector('[data-of="decorate"]');if(!btn)return;
     const inside=!!ownRoom();
-    btn.hidden=!inside;btn.textContent=editing?'Done':'Decorate';btn.setAttribute('aria-pressed',String(editing));
+    if(btn.hidden===inside)btn.hidden=!inside;
+    const label=editing?'Done':'Decorate';
+    if(btn.getAttribute('aria-label')!==label){
+      btn.querySelector('span').textContent=label;btn.setAttribute('aria-label',label);
+      btn.dataset.tip=label;btn.setAttribute('aria-pressed',String(editing));
+    }
   }
   function frame(){
     if(editing&&!ownRoom())stop();

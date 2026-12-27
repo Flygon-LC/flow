@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {studioPlan,project,unproject,depthAt,studioOrder} from '../public/office-studio-plan.js';
+import {studioSession,studioReview} from '../public/office-world-classic.js';
 import {buildNav} from '../public/office-nav.js';
-import {createOfficeCharacter} from '../public/office-controls.js';
+import {createOfficeCharacter,officeBox} from '../public/office-controls.js';
 import {mascotKind} from '../public/office-mascots.js';
 import {toWorld} from '../public/office-layout.js';
 
@@ -66,4 +67,41 @@ test('travel reaches rooms, meeting, lounge, board, portals and every station',(
 test('studio and yacht use the same session model identifiers',()=>{
   for(const [model,kind] of Object.entries({'Claude Sonnet':'claude','GPT Codex':'openai','Gemini':'gemini','DeepSeek':'deepseek','Grok':'grok','Cursor Auto':'cursor','Llama':'meta','unknown':'orb'}))
     assert.equal(mascotKind('',model),kind);
+});
+
+test('an AgentFlow monitor selects a waiting session before active and idle sessions',()=>{
+  const idle={status:'idle'},active={status:'running'},wait={status:'waiting'};
+  const reviewed={...active,mine:true,reviews:[{at:'2026-01-02'}]};
+  const prior={...reviewed,reviews:[{at:'2026-01-01'}]};
+  assert.equal([idle,active,wait,reviewed].reduce(studioSession),wait);
+  assert.equal([idle,prior,reviewed,active].reduce(studioSession),reviewed);
+  assert.equal([active,{...reviewed,mine:false}].reduce(studioSession),active);
+});
+
+test('the studio uses just the latest owner thumbnail and does not request it during replay',()=>{
+  const review={status:'passed',image:true},a={mine:true,reviews:[review]};
+  const requests=[],thumb={width:64,height:36};
+  const state={reviewImage:s=>{requests.push(s);return thumb},reviewOpacity:()=>.5};
+  assert.equal(studioReview(state,{...a,mine:false}),null);
+  assert.equal(studioReview(state,{...a,private:true}),null);
+  assert.equal(studioReview({...state,replay:{active:true}},a),null);
+  assert.equal(studioReview(state,{...a,reviews:[{status:'failed',image:false},review]}).result,'failed');
+  assert.deepEqual(requests,[]);
+  assert.deepEqual(studioReview(state,a),{result:'passed',preview:thumb,opacity:.5});
+  assert.deepEqual(requests,[a]);
+});
+
+test('studio room boards face into both wings and can be reached past a full row of desks',()=>{
+  const s=plan(4,4),boxes=[...s.walls];
+  for(const r of s.rooms)for(const x of [-3.9,-1.3,1.3,3.9]){
+    const p=toWorld(r,x,-3.1);
+    boxes.push(officeBox(p.x,p.z,r.facing,1.7,.8,.76));
+  }
+  const nav=buildNav({boxes,bounds:s.bounds,radius:.36});
+  for(const [i,b] of s.boardAnchors().rooms.entries()){
+    const room=s.rooms[i],x=b.x+1.6*b.nx,z=b.z+1.6*b.nz;
+    assert.ok((room.x-b.x)*b.nx+(room.z-b.z)*b.nz>5);
+    assert.ok(b.nx+b.nz>0,'board sits behind the screens');
+    assert.ok(nav.open(x,z)&&nav.path(s.spawn.x,s.spawn.z,x,z).reached);
+  }
 });

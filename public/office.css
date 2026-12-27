@@ -1,4 +1,5 @@
 @import url('./office-chat.css');
+@import url('./office-review.css');
 /* The 3D office (public/office.js): a full-screen layer over the app. */
 .of{position:fixed;inset:0;z-index:900;display:flex;flex-direction:column;background:#eef2ef;outline:none}
 /* One 44px row. The thread sheet (office-threads.css) hangs from this edge, so the bar does not wrap. */
@@ -88,7 +89,7 @@
 .of-emotes button{width:38px;height:34px;border:0;border-radius:8px;background:#fff;font-size:18px;box-shadow:0 1px 4px rgba(0,0,0,.1)}
 .of-emotes button:hover{background:var(--accent-2)}
 .of-panel{position:absolute;top:56px;right:12px;width:min(330px,calc(100% - 24px));max-height:calc(100% - 70px);overflow:auto;border-radius:10px;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.14);z-index:3}
-.of-panel:has(.of-steer-slot){display:flex;flex-direction:column;height:min(640px,calc(100% - 70px));overflow:hidden}
+.of-panel:not([hidden]):has(.of-steer-slot:not([hidden])){display:flex;flex-direction:column;height:min(640px,calc(100% - 70px));overflow:hidden}
 .of-ph{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);flex:none}
 .of-ph b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:13px}
 .of-dot{width:8px;height:8px;border-radius:50%;flex:none}
@@ -97,8 +98,8 @@
 button.of-chip{cursor:pointer}
 button.of-chip:hover{color:var(--ink,#1c2430)}
 .of-pb{padding:6px 8px 8px}
-.of-panel:has(.of-steer-slot) .of-pb{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.of-steer-slot{flex:1;min-height:0;display:flex;flex-direction:column}
+.of-panel:has(.of-steer-slot:not([hidden])) .of-pb{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain}
+.of-steer-slot:not([hidden]){display:contents}
 .of-row{display:flex;gap:10px;padding:3px 0;font-size:12px}
 .of-row span{flex:0 0 78px;color:var(--muted)}
 .of-row b{font-weight:600;overflow-wrap:anywhere}
@@ -417,7 +418,7 @@ body.office-open .cm,body.office-open .picker,body.office-open .tip,body.office-
 .of.of-stereo .of-canvas{cursor:default}
 
 .of[data-mode="2d"] .of-canvas{image-rendering:pixelated}
-.of[data-mode="2d"] .of-only-yacht,.of[data-mode="3d"] .of-only-studio,.of[data-mode="2d"] .of-title:has(~.of-world:not([hidden])){display:none}
+.of[data-mode="2d"] .of-only-yacht,.of[data-mode="3d"] .of-only-studio,.of[data-mode] .of-title:has(~.of-world:not([hidden])){display:none}
 .of[data-mode="2d"] .of-map{background:#f8f3da;border:2px solid #284538;border-radius:6px;box-shadow:3px 3px #172e2980}
 .of[data-mode="2d"] .of-map-l{font-size:9px;gap:6px}
 .of[data-mode="2d"] .of-map-c{background:#224337;border-radius:2px}
@@ -431,26 +432,32 @@ body.office-open .cm,body.office-open .picker,body.office-open .tip,body.office-
 .of[data-mode="2d"] .of-board-veil{transition:none;background:#122f2abb}
 .of-top .of-tools-toggle{display:none}
 @media(max-width:1300px){
-  .of[data-mode="2d"] .of-top .of-connect-link{width:30px;padding:0;font-size:0}
-  .of[data-mode="2d"] .of-connect-link::before{content:'✓';font-size:15px;color:#28824a}
-  .of[data-mode="2d"] .of-id{min-width:0}
-  .of[data-mode="2d"] .of-id .of-env{min-width:0}
-  .of[data-mode="2d"] .of-id .of-status-text{max-width:9vw}
+  .of[data-mode] .of-top .of-connect-link{width:30px;padding:0;font-size:0}
+  .of[data-mode] .of-connect-link::before{content:'✓';font-size:15px;color:#28824a}
+  .of[data-mode] .of-id{min-width:0}
+  .of[data-mode] .of-id .of-env{min-width:0}
+  .of[data-mode] .of-id .of-status-text{max-width:9vw}
 }
 @media(max-width:860px){
-  .of[data-mode="2d"] .of-top{position:relative;z-index:5;gap:4px;padding-inline:6px}
-  .of[data-mode="2d"] .of-top .sep,.of[data-mode="2d"] .of-top .of-env{display:none}
-  .of[data-mode="2d"] .of-top .of-tools-toggle{display:inline-grid;flex:none}
-  .of[data-mode="2d"] .of-tools-toggle[aria-expanded="false"]+.of-tools{display:none}
-  .of[data-mode="2d"] .of-tools{
+  .of[data-mode] .of-top{position:relative;z-index:5;gap:4px;padding-inline:6px}
+  .of[data-mode] .of-top .sep,.of[data-mode] .of-top .of-env{display:none}
+  .of[data-mode] .of-top .of-tools-toggle{display:inline-grid;flex:none}
+  .of[data-mode] .of-tools-toggle[aria-expanded="false"]+.of-tools{display:none}
+  .of[data-mode] .of-tools{
     position:absolute;right:8px;top:48px;flex-wrap:wrap;justify-content:center;gap:4px;max-width:min(244px,calc(100% - 16px));
     background:#fffbeb;border:1px solid #284538;border-radius:8px;box-shadow:0 3px #19382b55;padding:5px;
   }
-  .of[data-mode="2d"] .of-tools .ib{width:34px;height:34px}
-  .of[data-mode="2d"] .of-tools .of-zoom{display:flex}
-  .of[data-mode="2d"] .of-top .sel-btn[data-for="of-office"]{min-width:0;max-width:23vw}
-  .of[data-mode="2d"] .of-top .sel-btn[data-for="of-world"]{flex:0 1 auto;min-width:34px;padding-inline:3px;gap:2px}
-  .of[data-mode="2d"] .of-top :is(.of-session,.of-id){gap:3px}
+  .of[data-mode="3d"] .of-tools{background:#fff;border-color:var(--line);box-shadow:0 4px 18px #0002}
+  @media(prefers-reduced-motion:no-preference){
+    .of[data-mode] .of-tools{transition:opacity .18s ease,transform .18s ease,display .18s allow-discrete}
+    .of[data-mode] .of-tools-toggle[aria-expanded="false"]+.of-tools{opacity:0;transform:translateY(-4px);pointer-events:none}
+    @starting-style{.of[data-mode] .of-tools-toggle[aria-expanded="true"]+.of-tools{opacity:0;transform:translateY(-4px)}}
+  }
+  .of[data-mode] .of-tools .ib{width:34px;height:34px}
+  .of[data-mode] .of-tools .of-zoom{display:flex}
+  .of[data-mode] .of-top .sel-btn[data-for="of-office"]{min-width:0;max-width:23vw}
+  .of[data-mode] .of-top .sel-btn[data-for="of-world"]{flex:0 1 auto;min-width:34px;padding-inline:3px;gap:2px}
+  .of[data-mode] .of-top :is(.of-session,.of-id){gap:3px}
   .of[data-mode="2d"] .of-dock{max-width:min(300px,66vw)}
   .of[data-mode="2d"]:has(.ofv.call) .of-dock{bottom:110px}
 }
@@ -461,6 +468,6 @@ body.office-open .cm,body.office-open .picker,body.office-open .tip,body.office-
   .of[data-mode="2d"] .ofv.call :is(.ofv-near,.ofv-mic)>span{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
 }
 @media(max-width:380px){
-  .of[data-mode="2d"] .of-top .sp{display:none}
-  .of[data-mode="2d"] .of-id{flex:1}
+  .of[data-mode] .of-top .sp{display:none}
+  .of[data-mode] .of-id{flex:1}
 }

@@ -2,7 +2,7 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFile,spawn} from 'node:child_process';
-import {mkdtempSync,statSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,statSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -79,6 +79,24 @@ test('parseArgs and table helpers',()=>{
   assert.equal(table({cards:[]}),'(none)');
   assert.equal(table([{a:1,b:'x'},{a:2,c:true}]),'A  B  C\n1  x\n2     true');
   assert.equal(table(undefined),'OK');
+});
+
+test('only an explicit desk review --image flag reads a local screenshot',()=>{
+  const op={id:'office.review.publish',path:'/api/v1/office/review',input:{properties:{image:{type:'string'}}}};
+  const file=join(home,'review shot.png'),ref='@'+file;
+  const png=readFileSync(new URL('../public/icon-192.png',import.meta.url));
+  writeFileSync(file,png);
+  assert.equal(parseArgs(op,['--image',ref]).input.image,'data:image/png;base64,'+png.toString('base64'));
+  assert.equal(parseArgs(op,['--input',JSON.stringify({image:ref})]).input.image,ref);
+  assert.equal(parseArgs({...op,id:'nodes.update'},['--image',ref]).input.image,ref);
+  const jpg=Buffer.from('ffd8ffe000104a464946','hex');
+  writeFileSync(file,jpg);
+  assert.equal(parseArgs(op,['--image='+ref]).input.image,'data:image/jpeg;base64,'+jpg.toString('base64'));
+  writeFileSync(file,'not an image');
+  assert.throws(()=>parseArgs(op,['--image',ref]),/PNG or JPEG/);
+  writeFileSync(file,Buffer.alloc(512*1024+1));
+  assert.throws(()=>parseArgs(op,['--image',ref]),/512 KiB/);
+  assert.equal(parseArgs(op,['--image',ref,'--help']).help,true);
 });
 
 test('flow mcp: stdio handshake, tools/list and a proxied call',async()=>{

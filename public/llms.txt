@@ -18,7 +18,7 @@ Base URL: your Flow server. Auth: `Authorization: Bearer flow_…`. OpenAPI: /ap
 - [OneProfileID photos](/docs/index.html#oneprofileid-photos): When Flow runs with OneProfileID sign-in, a person card can show that person's current OneProfileID account photo, for everyone who can see the card.
 - [Chat](/docs/index.html#chat): With OneProfileID sign-in, a chat bubble in the bottom right corner of Flow lets you message your OneProfileID friends without leaving Flow, and send them Flow cards.
 - [Combined view](/docs/index.html#combined-view): The DevOps board and the Timeline can show several of your environments at once.
-- [3D office](/docs/index.html#3d-office): The 3D office is a small virtual office for one environment, where you can see your team and the coding agents they have running right now.
+- [3D office](/docs/index.html#3d-office): Open **Office** in the AgentFlow toolbar.
 - [Avatars](/docs/index.html#avatars): Your avatar is the character you build in the [3D office](#3d-office): one per account, the same in every office you are in, shared environments included.
 
 ## API: Environments
@@ -115,6 +115,7 @@ Base URL: your Flow server. Auth: `Authorization: Bearer flow_…`. OpenAPI: /ap
 - [office.agents.report](/docs/office.html#op-office-agents-report): `PUT /api/v1/office/agents` (write). Report your live coding agents
 - [office.agents.list](/docs/office.html#op-office-agents-list): `GET /api/v1/office/agents` (read). List your reported agents
 - [office.live.report](/docs/office.html#op-office-live-report): `POST /api/v1/office/live` (write). Stream what your agents are doing
+- [office.review.publish](/docs/office.html#op-office-review-publish): `POST /api/v1/office/review` (write). Post a result or screenshot to your agent’s desk
 - [office.actions.wait](/docs/office.html#op-office-actions-wait): `GET /api/v1/office/actions` (write). Wait for answers to your agents' prompts
 - [office.actions.result](/docs/office.html#op-office-actions-result): `POST /api/v1/office/actions/{id}` (write). Say how an answer went
 
