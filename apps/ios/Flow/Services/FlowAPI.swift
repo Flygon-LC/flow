@@ -102,6 +102,10 @@ struct FlowAPI {
         return out.agents
     }
 
+    func runners(env: String) async throws -> [FlowRunner] {
+        try await all("/api/v1/envs/\(seg(env))/runners")
+    }
+
     // MARK: Inbox
 
     func inbox() async throws -> AppInbox {

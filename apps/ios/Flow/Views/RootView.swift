@@ -168,6 +168,10 @@ struct MainView: View {
                             model.agentsMode = .desks
                             section = .agents
                         }
+                        sidebarRow("Fleet", icon: "network", active: section == .agents && model.agentsMode == .fleet) {
+                            model.agentsMode = .fleet
+                            section = .agents
+                        }
                     }
 
                     sidebarGroup("Virtual Worlds") {

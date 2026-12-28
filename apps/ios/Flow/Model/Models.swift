@@ -474,3 +474,19 @@ struct LiveAgent: Decodable, Identifiable, Hashable {
     var canAnswer: Bool { (pending?.can ?? []).contains("allow") }
     var isQuestion: Bool { pending?.kind == "question" }
 }
+
+// MARK: AgentFlow runners (GET /api/v1/envs/{env}/runners)
+
+struct FlowRunner: Decodable, Identifiable, Hashable {
+    var id: String { name }
+    let name: String
+    let models: [RunnerModel]?
+    let timezone: String?
+    let reported: String?
+
+    struct RunnerModel: Decodable, Hashable {
+        let id: String
+        let label: String?
+        let provider: String?
+    }
+}

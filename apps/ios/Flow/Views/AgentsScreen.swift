@@ -62,9 +62,13 @@ struct AgentsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var store = AgentsStore.shared
+    @State private var fleet = FleetStore.shared
     @State private var worldController = OfficeWebController()
     @State private var open: LiveAgent?
     @State private var replyTo: LiveAgent?
+    @State private var selectedMachineID: UUID?
+    @State private var editingMachine: MachineConnection?
+    @State private var showAddMachine = false
     @State private var answered = 0
     @State private var showProfile: Bool
 
@@ -92,12 +96,24 @@ struct AgentsScreen: View {
                             model.agentsMode = next == .yacht ? .yacht : .office
                         }
                     )
+                } else if model.agentsMode == .fleet {
+                    FleetGridView(
+                        onSelectMachine: { selectedMachineID = $0.id },
+                        onAddMachine: { draft in
+                            if let draft {
+                                editingMachine = draft
+                            } else {
+                                showAddMachine = true
+                            }
+                        },
+                        onEditMachine: { editingMachine = $0 }
+                    )
                 } else {
                     desksList
                 }
             }
             .background(Theme.bg)
-            .navigationTitle(model.agentsMode == .desks ? "Agents" : model.agentsMode == .office ? "Isometric Office" : "3D Yacht")
+            .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if sizeClass != .regular { switcherBar }
@@ -110,6 +126,9 @@ struct AgentsScreen: View {
                 if UserDefaults.standard.bool(forKey: "openAgent"), let api = model.api {
                     await store.refresh(api)
                     open = store.machines.first?.agents.first(where: { $0.state == .working })
+                }
+                if UserDefaults.standard.bool(forKey: "openMachine"), let first = fleet.machines.first {
+                    selectedMachineID = first.id
                 }
                 #endif
                 while !Task.isCancelled {
@@ -133,6 +152,28 @@ struct AgentsScreen: View {
                     send(agent, kind: "message", text: text)
                 }
             }
+            .sheet(isPresented: Binding(get: { selectedMachineID != nil }, set: { if !$0 { selectedMachineID = nil } })) {
+                if let id = selectedMachineID {
+                    MachineConnectionSheet(
+                        machineID: id,
+                        onEdit: { machine in
+                            selectedMachineID = nil
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                editingMachine = machine
+                            }
+                        },
+                        onOpenAgent: { agent in
+                            open = agent
+                        }
+                    )
+                }
+            }
+            .sheet(item: $editingMachine) { draft in
+                MachineEditorSheet(machine: draft)
+            }
+            .sheet(isPresented: $showAddMachine) {
+                MachineEditorSheet()
+            }
             .fullScreenCover(isPresented: Binding(get: { model.worldFullScreen }, set: { model.worldFullScreen = $0 })) {
                 let world = model.agentsMode.virtualWorld ?? .classic
                 OfficeWorldView(
@@ -155,20 +196,34 @@ struct AgentsScreen: View {
         }
     }
 
-    private var switcherBar: some View {
-        HStack(spacing: 10) {
-            FlowSegmented(
-                options: AgentsViewMode.allCases,
-                selection: modeBinding,
-                title: \.title,
-                count: { mode in
-                    mode == .desks && store.loaded ? store.agents.count : nil
-                }
-            )
-            Spacer(minLength: 4)
+    private var navigationTitle: String {
+        switch model.agentsMode {
+        case .desks: "Agents"
+        case .fleet: "Fleet"
+        case .office: "Isometric Office"
+        case .yacht: "3D Yacht"
         }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
+    }
+
+    private var switcherBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                FlowSegmented(
+                    options: AgentsViewMode.allCases,
+                    selection: modeBinding,
+                    title: \.title,
+                    count: { mode in
+                        switch mode {
+                        case .desks: store.loaded ? store.agents.count : nil
+                        case .fleet: fleet.machines.isEmpty ? nil : fleet.machines.count
+                        case .office, .yacht: nil
+                        }
+                    }
+                )
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+        }
         .background(Theme.bg)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
     }
@@ -178,7 +233,16 @@ struct AgentsScreen: View {
         if showProfile {
             ToolbarItem(placement: .topBarLeading) { ProfileButton() }
         }
-        if model.agentsMode != .desks {
+        if model.agentsMode == .fleet {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showAddMachine = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Add machine")
+            }
+        } else if model.agentsMode != .desks {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
                     worldController.reload()
@@ -212,10 +276,32 @@ struct AgentsScreen: View {
                     }
                     ForEach(store.machines, id: \.name) { machine in
                         VStack(alignment: .leading, spacing: 8) {
+                            let saved = fleet.connection(forMachineName: machine.name)
                             HStack(spacing: 6) {
-                                Image(systemName: "laptopcomputer").font(.caption)
+                                Image(systemName: saved?.kind.systemImage ?? "laptopcomputer").font(.caption)
                                 Text(machine.name)
                                 Text("\(machine.agents.count)").foregroundStyle(Theme.faint).monospacedDigit()
+                                Spacer(minLength: 4)
+                                Button {
+                                    if let saved {
+                                        selectedMachineID = saved.id
+                                    } else {
+                                        editingMachine = FleetGridView.draft(for: machine.name)
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: saved != nil ? "bolt.horizontal.fill" : "plus")
+                                            .font(.caption2.weight(.semibold))
+                                        Text(saved != nil ? "Connect" : "Add to Fleet")
+                                            .font(.caption.weight(.medium))
+                                    }
+                                    .foregroundStyle(Theme.accent)
+                                    .padding(.horizontal, 8)
+                                    .frame(minHeight: 28)
+                                    .background(Theme.accentWash, in: .rect(cornerRadius: Theme.corner))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(saved != nil ? "Connect to \(machine.name)" : "Add \(machine.name) to Fleet")
                             }
                             .flowSectionTitle()
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 340 : 280), spacing: 12)], spacing: 12) {

@@ -1,10 +1,11 @@
 # Flow for iPhone and iPad
 
 A SwiftUI app for Flow. The inbox, the DevOps board, cards (create and edit with live Markdown preview),
-mind map, timeline, live agent desks, notifications and widgets are native. Flow's live virtual worlds
-(**2D Isometric Office** and **3D Superyacht**) run interactively inside the Agents tab via a shared
-signed-in `WKWebView` with a native floating mobile HUD and direct agent deep-links. What it does and
-the server routes it uses: [docs/ios-app.md](../../docs/ios-app.md).
+mind map, timeline, live agent desks, device-local **Fleet** machine connections (Local/Tailscale
+auto-routing, Screen Sharing / VNC, Windows RDP, SSH, Web console and Wake-on-LAN), notifications and
+widgets are native. Flow's live virtual worlds (**2D Isometric Office** and **3D Superyacht**) run
+interactively inside the Agents tab via a shared signed-in `WKWebView` with a native floating mobile
+HUD and direct agent deep-links. What it does and the server routes it uses: [docs/ios-app.md](../../docs/ios-app.md).
 
 Requirements: Xcode 26 or newer. The app targets iOS 18 and runs on both iPhone and iPad.
 
@@ -43,9 +44,9 @@ Signing out revokes the key, ends the web session and clears the website data.
 | Path | What it holds |
 | --- | --- |
 | `Flow/App` | The app entry point and `AppModel` (server, credential, environments, routing) |
-| `Flow/Services` | `FlowAPI` (REST v1 and `/api/app`), `WebBridge`, `AuthService`, `Keychain`, `Push` |
-| `Flow/Model` | API models, `BoardStore`, `InboxStore` (also writes the widget snapshot, and runs the background refresh) |
-| `Flow/Views` | Inbox, board, card detail and editor (Markdown preview), native mind map & timeline, live agents, virtual worlds (`OfficeWorldView`), iPad sidebar, settings |
+| `Flow/Services` | `FlowAPI` (REST v1 and `/api/app`), `FleetNetworking` (TCP reachability & Wake-on-LAN), `WebBridge`, `AuthService`, `Keychain`, `Push` |
+| `Flow/Model` | API models, `BoardStore`, `InboxStore` (also writes the widget snapshot, and runs the background refresh), `FleetStore` (device-local machine connections) |
+| `Flow/Views` | Inbox, board, card detail and editor (Markdown preview), native mind map & timeline, live agents, Fleet connections (`FleetView`), virtual worlds (`OfficeWorldView`), iPad sidebar, settings |
 | `FlowWidgets` | The WidgetKit extension: "Waiting on you" (home and lock screen) and "Doing" |
 | `Shared` | Code both targets build: the widget snapshot in the App Group `group.com.flygonlc.flow` |
 | `Config` | xcconfigs, Info.plists and entitlements (push, App Group) |
@@ -92,8 +93,8 @@ xcodebuild -project Flow.xcodeproj -scheme Flow -destination 'platform=iOS Simul
 
 ## Testing in the simulator without tapping
 
-Debug builds read three launch arguments. `-autoSignIn YES` continues as the user who is already
-signed in (or the local-mode user). `-startTab inbox|canvas|settings` opens that tab. `-openCard <env>/<id>`
+Debug builds read launch arguments. `-autoSignIn YES` continues as the user who is already
+signed in (or the local-mode user). `-startTab inbox|board|canvas|agents` opens that tab. `-agentsMode desks|fleet|office|yacht` picks the Agents view, and `-seedFleet YES` / `-openMachine YES` preview sample Fleet machines. `-openCard <env>/<id>`
 opens a card the way a notification or widget tap does. Any launch
 argument can also set the server for that launch:
 

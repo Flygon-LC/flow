@@ -8,6 +8,20 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Used to check local-network machine reachability and send Wake-on-LAN packets in Fleet. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Flow checks whether your saved machines are reachable on your local network and sends Wake-on-LAN packets when you tap Wake.</string>
+	<!-- Remote desktop and SSH client apps launched from Fleet machine cards. -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>vnc</string>
+		<string>rdp</string>
+		<string>ssh</string>
+		<string>screens</string>
+		<string>jump</string>
+		<string>termius</string>
+		<string>blinkshell</string>
+	</array>
 	<!-- Widget and notification links: flowapp://inbox, flowapp://card?env=…&id=… -->
 	<key>CFBundleURLTypes</key>
 	<array>

@@ -23,12 +23,13 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 }
 
 enum AgentsViewMode: String, CaseIterable, Identifiable {
-    case desks, office, yacht
+    case desks, fleet, office, yacht
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .desks: "Desks"
+        case .fleet: "Fleet"
         case .office: "Office"
         case .yacht: "Yacht"
         }
@@ -36,13 +37,14 @@ enum AgentsViewMode: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .desks: "rectangle.grid.2x2"
+        case .fleet: "network"
         case .office: "building.2"
         case .yacht: "ferry"
         }
     }
     var virtualWorld: VirtualWorldKind? {
         switch self {
-        case .desks: nil
+        case .desks, .fleet: nil
         case .office: .classic
         case .yacht: .yacht
         }

@@ -60,6 +60,7 @@ struct SettingsScreen: View {
                                     model.agentsMode = $0
                                 })) {
                                     Label("Desks (Native)", systemImage: "rectangle.grid.2x2").tag(AgentsViewMode.desks)
+                                    Label("Fleet (Machines)", systemImage: "network").tag(AgentsViewMode.fleet)
                                     Label("Isometric Office", systemImage: "building.2").tag(AgentsViewMode.office)
                                     Label("3D Yacht", systemImage: "ferry").tag(AgentsViewMode.yacht)
                                 }
