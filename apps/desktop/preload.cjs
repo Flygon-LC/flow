@@ -16,5 +16,10 @@ if(info&&location.origin===info.origin){
       onState:cb=>on('flow3d:state',cb),
       onEnded:cb=>on('flow3d:ended',cb),
     },
+    fleet:{
+      probe:(host,port)=>ipcRenderer.invoke('fleet:probe',host,port),
+      wake:(mac,localHost)=>ipcRenderer.invoke('fleet:wake',mac,localHost),
+      openExternal:url=>ipcRenderer.invoke('fleet:open',url),
+    },
   });
 }

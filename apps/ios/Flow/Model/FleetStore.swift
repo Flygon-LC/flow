@@ -195,6 +195,18 @@ enum SSHClient: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+struct FleetQuickLink: Codable, Identifiable, Hashable {
+    var id: String = UUID().uuidString
+    var label: String
+    var target: String
+}
+
+struct FleetQuickCommand: Codable, Identifiable, Hashable {
+    var id: String = UUID().uuidString
+    var label: String
+    var command: String
+}
+
 struct MachineConnection: Codable, Identifiable, Hashable {
     var id: UUID = UUID()
     var name: String
@@ -219,6 +231,85 @@ struct MachineConnection: Codable, Identifiable, Hashable {
 
     var macAddress: String = ""
     var webEndpoint: String = ""
+    var quickLinks: [FleetQuickLink] = []
+    var quickCommands: [FleetQuickCommand] = []
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        subtitle: String = "",
+        kind: MachineKind = .macBook,
+        runnerMatch: String = "",
+        localHost: String = "",
+        tailscaleHost: String = "",
+        routePolicy: RoutePolicy = .autoTailscaleFirst,
+        screenProtocol: ScreenProtocol = .vnc,
+        screenPort: Int = 5900,
+        screenUsername: String = "",
+        screenUsesSSH: Bool = false,
+        screenClient: ScreenClient = .automatic,
+        sshEnabled: Bool = true,
+        sshPort: Int = 22,
+        sshUsername: String = "",
+        sshClient: SSHClient = .automatic,
+        macAddress: String = "",
+        webEndpoint: String = "",
+        quickLinks: [FleetQuickLink] = [],
+        quickCommands: [FleetQuickCommand] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.subtitle = subtitle
+        self.kind = kind
+        self.runnerMatch = runnerMatch
+        self.localHost = localHost
+        self.tailscaleHost = tailscaleHost
+        self.routePolicy = routePolicy
+        self.screenProtocol = screenProtocol
+        self.screenPort = screenPort
+        self.screenUsername = screenUsername
+        self.screenUsesSSH = screenUsesSSH
+        self.screenClient = screenClient
+        self.sshEnabled = sshEnabled
+        self.sshPort = sshPort
+        self.sshUsername = sshUsername
+        self.sshClient = sshClient
+        self.macAddress = macAddress
+        self.webEndpoint = webEndpoint
+        self.quickLinks = quickLinks
+        self.quickCommands = quickCommands
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let uuid = try? c.decode(UUID.self, forKey: .id) {
+            self.id = uuid
+        } else if let str = try? c.decode(String.self, forKey: .id), let uuid = UUID(uuidString: str) {
+            self.id = uuid
+        } else {
+            self.id = UUID()
+        }
+        self.name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        self.subtitle = (try? c.decode(String.self, forKey: .subtitle)) ?? ""
+        self.kind = (try? c.decode(MachineKind.self, forKey: .kind)) ?? .macBook
+        self.runnerMatch = (try? c.decode(String.self, forKey: .runnerMatch)) ?? ""
+        self.localHost = (try? c.decode(String.self, forKey: .localHost)) ?? ""
+        self.tailscaleHost = (try? c.decode(String.self, forKey: .tailscaleHost)) ?? ""
+        self.routePolicy = (try? c.decode(RoutePolicy.self, forKey: .routePolicy)) ?? .autoTailscaleFirst
+        self.screenProtocol = (try? c.decode(ScreenProtocol.self, forKey: .screenProtocol)) ?? kind.defaultScreenProtocol
+        self.screenPort = (try? c.decode(Int.self, forKey: .screenPort)) ?? screenProtocol.defaultPort
+        self.screenUsername = (try? c.decode(String.self, forKey: .screenUsername)) ?? ""
+        self.screenUsesSSH = (try? c.decode(Bool.self, forKey: .screenUsesSSH)) ?? (screenProtocol == .vnc)
+        self.screenClient = (try? c.decode(ScreenClient.self, forKey: .screenClient)) ?? .automatic
+        self.sshEnabled = (try? c.decode(Bool.self, forKey: .sshEnabled)) ?? true
+        self.sshPort = (try? c.decode(Int.self, forKey: .sshPort)) ?? 22
+        self.sshUsername = (try? c.decode(String.self, forKey: .sshUsername)) ?? ""
+        self.sshClient = (try? c.decode(SSHClient.self, forKey: .sshClient)) ?? .automatic
+        self.macAddress = (try? c.decode(String.self, forKey: .macAddress)) ?? ""
+        self.webEndpoint = (try? c.decode(String.self, forKey: .webEndpoint)) ?? ""
+        self.quickLinks = (try? c.decode([FleetQuickLink].self, forKey: .quickLinks)) ?? []
+        self.quickCommands = (try? c.decode([FleetQuickCommand].self, forKey: .quickCommands)) ?? []
+    }
 
     var trimmedLocal: String { localHost.trimmingCharacters(in: .whitespacesAndNewlines) }
     var trimmedTailscale: String { tailscaleHost.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -560,6 +651,62 @@ final class FleetStore {
         } catch {
             return .failure(error)
         }
+    }
+
+    // MARK: Web <-> iOS Device-Local Transfer Bundle (flow-fleet-v1)
+
+    struct TransferBundle: Codable {
+        var format: String = "flow-fleet-v1"
+        var machines: [MachineConnection]
+    }
+
+    func exportJSON() -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let bundle = TransferBundle(machines: machines)
+        guard let data = try? encoder.encode(bundle), let text = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return text
+    }
+
+    enum TransferError: LocalizedError {
+        case invalidJSON
+        var errorDescription: String? { "Paste a valid Flow Fleet JSON bundle exported from Flow Web or iOS." }
+    }
+
+    @discardableResult
+    func importJSON(_ rawText: String) throws -> (added: Int, updated: Int) {
+        guard let data = rawText.data(using: .utf8) else { throw TransferError.invalidJSON }
+        let decoder = JSONDecoder()
+        let incoming: [MachineConnection]
+        if let bundle = try? decoder.decode(TransferBundle.self, from: data) {
+            incoming = bundle.machines
+        } else if let list = try? decoder.decode([MachineConnection].self, from: data) {
+            incoming = list
+        } else {
+            throw TransferError.invalidJSON
+        }
+
+        var added = 0
+        var updated = 0
+        for item in incoming {
+            let trimmed = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if let idx = machines.firstIndex(where: { $0.id == item.id }) ??
+                machines.firstIndex(where: { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
+                var merged = item
+                merged.id = machines[idx].id
+                machines[idx] = merged
+                updated += 1
+            } else {
+                machines.append(item)
+                added += 1
+            }
+        }
+        save()
+        Task { await probeAll() }
+        return (added, updated)
     }
 
     // RFC 2606 / RFC 5737 documentation placeholders used only for DEBUG UI previews and tests.

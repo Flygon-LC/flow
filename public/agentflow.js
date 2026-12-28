@@ -15,6 +15,7 @@ import {AGENT_KINDS,AGENT_STATUS,WORKFLOW_STATUS,TRIGGERS,TRIGGER_HINT,newAgent,
   jobGroups,jobOf,promotedAgent,promoteJob,JOB_STATUS,JOB_SOURCES,JOB_ORIGINS,JOB_TRIGGERS,cardH} from './agentflow-core.js';
 import {colorOf,initials,memberColor} from './devops-core.js';
 import {badgeHtml} from './office-alerts.js';
+import * as fleet from './fleet.js';
 
 // AgentFlow tab: an org chart of agents (AI agents, humans, teams) and the workflows they run,
 // tied to Flow projects, DevOps cards and timeline items. Data rules live in agentflow-core.js;
@@ -25,7 +26,7 @@ const KIND_ICON={agent:'bot',human:'user',team:'users',automation:'gear'},TRIGGE
 const STATUS_TONE={draft:'slate',active:'green',paused:'amber',retired:'black'};
 let ui={view:'org',q:''};
 try{Object.assign(ui,JSON.parse(localStorage.getItem(UIKEY))||{})}catch{}
-if(!['org','workflows'].includes(ui.view))ui.view='org';
+if(!['org','workflows','fleet'].includes(ui.view))ui.view='org';
 const keepUi=()=>{try{localStorage.setItem(UIKEY,JSON.stringify(ui))}catch{}};
 // selected = {type:'agent'|'workflow', id}
 let selected=null,rerender=()=>{},openCard=()=>{},openItem=()=>{},openQueue=()=>{},toast=()=>{};
@@ -36,7 +37,7 @@ let view={x:60,y:60,z:1},fitted=false,drag=null,centerOn=null;
 
 const db=()=>store.db,af=()=>store.db.agentflow;
 const agent=id=>agentOf(af(),id),flow=id=>af().workflows.find(w=>w.id===id)||null;
-const sel=()=>selected?.type==='agent'?agent(selected.id):selected?.type==='workflow'?flow(selected.id):null;
+const sel=()=>selected?.type==='agent'?agent(selected.id):selected?.type==='workflow'?flow(selected.id):selected?.type==='machine'?fleet.getMachine(selected.id):null;
 const touch=x=>x.updated=new Date().toISOString();
 const card=id=>db().devops.cards.find(c=>c.id===id),item=id=>db().timeline.find(i=>i.id===id),project=id=>db().projects.find(p=>p.id===id);
 const person=id=>peopleOf(db()).find(n=>n.id===id);
@@ -48,14 +49,21 @@ let officeOverlays,officeModule,paintLinkPrompt;
 export function mount(opts){
   officeOverlays=opts.officeOverlays;paintLinkPrompt=opts.paintLinkPrompt;
   rerender=opts.rerender;openCard=opts.openCard||openCard;openItem=opts.openItem||openItem;openQueue=opts.openQueue||openQueue;toast=opts.toast||toast;
+  fleet.configure({
+    onUpdate:()=>rerender(),
+    toast:(msg,err)=>toast(msg,err),
+    openOffice:()=>openOffice({}),
+    onSelect:id=>select(id?'machine':null,id),
+  });
   const el=$('#agentflowView');
   el.addEventListener('click',e=>{
     const z=e.target.closest('[data-afz]')?.dataset.afz;
     if(z){({out:()=>zoom(1/1.2),in:()=>zoom(1.2),reset:()=>zoom(1/view.z),fit,tidy})[z]?.();return}
     const b=e.target.closest('[data-af]');if(b){action(b.dataset.af,b);return}
+    if(ui.view==='fleet'&&fleet.handleViewClick(e))return;
     const a=e.target.closest('[data-agent]');if(a){select('agent',a.dataset.agent);return}
     const w=e.target.closest('[data-flow]');if(w){select('workflow',w.dataset.flow);return}
-    if(e.target.closest('.af-scroll')&&!e.target.closest('button,a,input')&&selected)select(null);
+    if(e.target.closest('.af-scroll,.fl-scroll')&&!e.target.closest('button,a,input')&&selected)select(null);
   });
   el.addEventListener('pointerdown',canvasDown);
   // A press outside the open job details (and outside the job rows, which switch them) closes them.
@@ -91,7 +99,7 @@ function select(type,id){selected=type?{type,id}:null;rerender()}
 
 // Opened from elsewhere (a DevOps card's agent list).
 export function focus({agentId,workflowId,view}={}){
-  if(view==='org'||view==='workflows'){ui.view=view;selected=null}
+  if(view==='org'||view==='workflows'||view==='fleet'){ui.view=view;selected=null}
   if(agentId&&agent(agentId)){ui.view='org';selected={type:'agent',id:agentId};centerOn=agentId}
   else if(workflowId&&flow(workflowId)){ui.view='workflows';selected={type:'workflow',id:workflowId}}
   ui.q='';keepUi();
@@ -99,17 +107,17 @@ export function focus({agentId,workflowId,view}={}){
 
 // ---------- header, toolbar and views ----------
 export function headerHtml(){
-  const a=af().agents.length,w=af().workflows.length;
-  return `<span class="meta">${plural(a,'agent')} · ${plural(w,'workflow')}</span>`;
+  const a=af().agents.length,w=af().workflows.length,m=fleet.count();
+  return `<span class="meta">${plural(a,'agent')} · ${plural(w,'workflow')}${m?` · ${plural(m,'machine')}`:''}</span>`;
 }
 function toolbar(){
   const view=(v,ic,label,sc)=>`<button type="button" class="${ui.view===v?'on':''}" data-af="view" data-v="${v}" data-tip="${label}" data-key="${esc(keyLabel(sc))}" aria-label="${label}" aria-pressed="${ui.view===v}">${icon(ic,14)}</button>`;
   return `<div class="tl-bar af-bar">
-    <div class="seg txt" role="group" aria-label="View">${view('org','network','Org chart','agentflow.view1')}${view('workflows','flow','Workflows','agentflow.view2')}</div>
+    <div class="seg txt" role="group" aria-label="View">${view('org','network','Org chart','agentflow.view1')}${view('workflows','flow','Workflows','agentflow.view2')}${view('fleet','server','Fleet','agentflow.view3')}</div>
     ${ui.view==='org'?trayButton():''}
-    <input id="af-q" type="search" placeholder="Search agents and workflows" value="${esc(ui.q)}" aria-label="Search agents and workflows">
+    <input id="af-q" type="search" placeholder="${ui.view==='fleet'?'Search machines':'Search agents and workflows'}" value="${esc(ui.q)}" aria-label="${ui.view==='fleet'?'Search machines':'Search agents and workflows'}">
     ${ui.q?`<button type="button" class="txt" data-af="clear">Clear</button>`:''}
-    <button type="button" class="txt" data-af="addWorkflow" data-tip="New workflow" data-key="${esc(keyLabel('agentflow.addWorkflow'))}">${icon('plus',13)}Workflow</button>
+    ${ui.view==='fleet'?'':`<button type="button" class="txt" data-af="addWorkflow" data-tip="New workflow" data-key="${esc(keyLabel('agentflow.addWorkflow'))}">${icon('plus',13)}Workflow</button>`}
     <div class="af-office-wrap">
       <button type="button" class="af-office" data-af="office" aria-label="Office" aria-haspopup="menu" title="Choose Isometric Office or 3D Yacht">${icon('building',16)}${badgeHtml()}</button>
       <div class="af-office-menu" role="menu" aria-label="Choose office world">
@@ -117,7 +125,7 @@ function toolbar(){
         <button type="button" role="menuitem" data-af="office" data-world="yacht">${icon('yacht',16)}<span>3D Yacht</span></button>
       </div>
     </div>
-    ${ib('plus','New agent',{key:keyLabel('agentflow.addAgent'),cls:'primary',attrs:'data-af="addAgent"'})}</div>`;
+    ${ui.view==='fleet'?ib('plus','New machine',{cls:'primary',attrs:'data-fl="add"'}):ib('plus','New agent',{key:keyLabel('agentflow.addAgent'),cls:'primary',attrs:'data-af="addAgent"'})}</div>`;
 }
 // A person's photo: their own, or the signed-in account's when the card is theirs (ui.js personPhoto).
 const photo=n=>n?safeImg(personPhoto(n)):'';
@@ -534,13 +542,21 @@ export function render(){
     if(centerOn){const id=centerOn;centerOn=null;requestAnimationFrame(()=>center(id))}
     return;
   }
+  if(ui.view==='fleet'){
+    fleet.startLivePolling();
+    const old=el.querySelector('.fl-scroll'),keep=old&&[old.scrollLeft,old.scrollTop];
+    el.innerHTML=toolbar()+fleet.renderView({query:ui.q,runners:af().runners||[],selectedId:selected?.type==='machine'?selected.id:null});
+    const sc=el.querySelector('.fl-scroll');if(keep&&sc)[sc.scrollLeft,sc.scrollTop]=keep;
+    return;
+  }
+  fleet.stopLivePolling();
   const old=el.querySelector('.af-scroll'),keep=old&&[old.scrollLeft,old.scrollTop];
   flipList(el,'.af-flow',x=>x.dataset.flow,()=>{el.innerHTML=toolbar()+`<div class="af-scroll" data-view="workflows">${flowsHtml()}</div>`});
   const sc=el.querySelector('.af-scroll');if(keep)[sc.scrollLeft,sc.scrollTop]=keep;
 }
 function action(name,b){
   ({
-    view(){ui.view=b.dataset.v;keepUi();if(selected&&(selected.type==='agent')!==(ui.view==='org'))selected=null;rerender()},
+    view(){ui.view=b.dataset.v;keepUi();const want=ui.view==='org'?'agent':ui.view==='workflows'?'workflow':'machine';if(selected&&selected.type!==want)selected=null;rerender()},
     clear(){ui.q='';keepUi();render()},
     tray(){ui.tray=!ui.tray;keepUi();render()},
     jgroup(){const g=jobGroups(af()).find(x=>x.key===b.dataset.k);if(!g)return;ui.jobGroups={...ui.jobGroups,[g.key]:!groupOpen(g)};keepUi();paintTray()},
@@ -1128,7 +1144,8 @@ export function renderInspector(pane){
   if(!x)return;
   // Keep focus and caret when the panel is redrawn after a change.
   const a=document.activeElement,had=pane.contains(a),keep=had&&a.id?{id:a.id,s:a.selectionStart,e:a.selectionEnd}:null,top=pane.scrollTop;
-  pane.innerHTML=selected.type==='agent'?agentHtml(x):workflowHtml(x);lockShared(pane,x);
+  pane.innerHTML=selected.type==='agent'?agentHtml(x):selected.type==='workflow'?workflowHtml(x):fleet.renderInspectorHtml(x.id,{runners:af().runners||[]});
+  if(selected.type!=='machine')lockShared(pane,x);
   pane.scrollTop=top;
   const f=keep&&document.getElementById(keep.id);
   if(f){f.focus({preventScroll:true});try{if(keep.s!=null)f.setSelectionRange(keep.s,keep.e)}catch{}}
@@ -1152,6 +1169,7 @@ const SINGLE={
     set(a,v){change(()=>{a.runtime=v;touch(a)})}},
 };
 export function inspectorClick(e){
+  if(selected?.type==='machine'){fleet.handleInspectorClick(e,selected.id);return}
   const box=e.target.closest('.af-chips');if(box&&e.target===box){box.querySelector('input')?.focus();return}
   const b=e.target.closest('button');if(!b)return;
   const x=sel();if(!x)return;
@@ -1207,6 +1225,7 @@ function autosave(x,apply){
   apply();touch(x);save();render();
 }
 export function inspectorInput(e){
+  if(selected?.type==='machine'){fleet.handleInspectorInput(e,selected.id);return}
   const t=e.target,x=sel(),form=$('#afedit');if(!x||!form)return;
   const key=TEXT[t.id],sa=t.dataset.stepAction,so=t.dataset.stepOutput;
   if(!key&&!sa&&!so)return;
@@ -1221,6 +1240,7 @@ export function inspectorInput(e){
   if(sa){const l=document.querySelector(`#af-srow-${CSS.escape(sa)} .af-sr-a`),v=t.value.trim();if(l){l.textContent=v||'No action yet';l.classList.toggle('none',!v)}}
 }
 export function inspectorChange(e){
+  if(selected?.type==='machine'){fleet.handleInspectorChange(e,selected.id);return}
   const t=e.target,x=sel();if(!x)return;
   const lock=sharedLock(x);if(lock&&(lock.all||t.matches(lock.sel))){rerender();return}
   const set=(k,v)=>change(()=>{x[k]=v;touch(x)});
@@ -1272,8 +1292,8 @@ export function key(e){
   else if(ui.view==='org'&&matches(e,'agentflow.fit')){e.preventDefault();fit()}
   else if(ui.view==='org'&&matches(e,'agentflow.zoomIn')){e.preventDefault();zoom(1.2)}
   else if(ui.view==='org'&&matches(e,'agentflow.zoomOut')){e.preventDefault();zoom(1/1.2)}
-  else if(matches(e,'agentflow.view1')||matches(e,'agentflow.view2')){
-    const v=matches(e,'agentflow.view1')?'org':'workflows';if(ui.view===v)return;
-    e.preventDefault();ui.view=v;keepUi();if(selected&&(selected.type==='agent')!==(v==='org'))selected=null;rerender();
+  else if(matches(e,'agentflow.view1')||matches(e,'agentflow.view2')||matches(e,'agentflow.view3')){
+    const v=matches(e,'agentflow.view1')?'org':matches(e,'agentflow.view2')?'workflows':'fleet';if(ui.view===v)return;
+    e.preventDefault();ui.view=v;keepUi();const want=v==='org'?'agent':v==='workflows'?'workflow':'machine';if(selected&&selected.type!==want)selected=null;rerender();
   }
 }

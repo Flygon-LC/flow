@@ -69,6 +69,7 @@ struct AgentsScreen: View {
     @State private var selectedMachineID: UUID?
     @State private var editingMachine: MachineConnection?
     @State private var showAddMachine = false
+    @State private var showTransferFleet = false
     @State private var answered = 0
     @State private var showProfile: Bool
 
@@ -179,6 +180,9 @@ struct AgentsScreen: View {
             }
             .sheet(isPresented: $showAddMachine) {
                 MachineEditorSheet()
+            }
+            .sheet(isPresented: $showTransferFleet) {
+                FleetTransferSheet()
             }
             .fullScreenCover(isPresented: Binding(get: { model.worldFullScreen }, set: { model.worldFullScreen = $0 })) {
                 let world = model.agentsMode.virtualWorld ?? .classic
@@ -296,12 +300,13 @@ struct AgentsScreen: View {
         }
         if model.agentsMode == .fleet {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showAddMachine = true
+                Menu {
+                    Button("Add Machine", systemImage: "plus") { showAddMachine = true }
+                    Button("Web ↔ iOS Transfer", systemImage: "arrow.left.arrow.right") { showTransferFleet = true }
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("Add machine")
+                .accessibilityLabel("Add or transfer Fleet machines")
             }
         } else if model.agentsMode != .desks {
             ToolbarItemGroup(placement: .topBarTrailing) {

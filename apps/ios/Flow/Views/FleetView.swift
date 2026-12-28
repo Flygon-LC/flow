@@ -1780,3 +1780,95 @@ struct MachineEditorSheet: View {
         }
     }
 }
+
+// MARK: Web <-> iOS Device-Local Transfer Sheet
+
+struct FleetTransferSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var fleet = FleetStore.shared
+    @State private var jsonText = ""
+    @State private var feedback: (text: String, isError: Bool)?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Fleet connections stay private on your devices—never uploaded to Flow. Export from Flow Web (AgentFlow › Fleet › Web ↔ iOS) and paste here, or copy this device's JSON back to Flow Web.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.muted)
+
+                    if let feedback {
+                        Text(feedback.text)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(feedback.isError ? Theme.danger : Theme.accent)
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.surface, in: .rect(cornerRadius: Theme.corner))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.corner).strokeBorder(feedback.isError ? Theme.danger.opacity(0.45) : Theme.green.opacity(0.5)))
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            let exported = fleet.exportJSON()
+                            UIPasteboard.general.string = exported
+                            jsonText = exported
+                            feedback = ("Copied \(fleet.machines.count) machines to clipboard.", false)
+                        } label: {
+                            Label("Copy JSON", systemImage: "doc.on.doc").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.flow(.secondary))
+
+                        Button {
+                            if let pasted = UIPasteboard.general.string, !pasted.isEmpty {
+                                jsonText = pasted
+                            }
+                        } label: {
+                            Label("Paste", systemImage: "doc.on.clipboard").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.flow(.secondary))
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Fleet JSON").flowSectionTitle()
+                        TextEditor(text: $jsonText)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Theme.ink)
+                            .frame(minHeight: 190)
+                            .padding(8)
+                            .scrollContentBackground(.hidden)
+                            .background(Theme.surface, in: .rect(cornerRadius: Theme.panelCorner))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.panelCorner).strokeBorder(Theme.line2))
+                    }
+
+                    Button {
+                        do {
+                            let res = try fleet.importJSON(jsonText)
+                            feedback = ("Imported Fleet: \(res.added) added, \(res.updated) updated.", false)
+                        } catch {
+                            feedback = (error.localizedDescription, true)
+                        }
+                    } label: {
+                        Label("Import & Merge JSON", systemImage: "square.and.arrow.down")
+                    }
+                    .buttonStyle(.flow(.primary, large: true))
+                    .disabled(jsonText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding()
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
+            }
+            .background(Theme.bg)
+            .navigationTitle("Web ↔ iOS Transfer")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .onAppear {
+                if !fleet.machines.isEmpty { jsonText = fleet.exportJSON() }
+            }
+        }
+        .presentationDetents([.large])
+    }
+}

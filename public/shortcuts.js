@@ -40,6 +40,7 @@ export const SHORTCUTS=[
   {id:'agentflow.search',scope:'agentflow',keys:['/'],desc:'Search agents and workflows'},
   {id:'agentflow.view1',scope:'agentflow',keys:['1'],desc:'Org chart view'},
   {id:'agentflow.view2',scope:'agentflow',keys:['2'],desc:'Workflows view'},
+  {id:'agentflow.view3',scope:'agentflow',keys:['3'],desc:'Fleet view'},
   {id:'agentflow.fit',scope:'agentflow',keys:['F'],desc:'Fit the org to the window'},
   {id:'agentflow.zoomIn',scope:'agentflow',keys:['+','='],desc:'Zoom in'},
   {id:'agentflow.zoomOut',scope:'agentflow',keys:['-'],desc:'Zoom out'},

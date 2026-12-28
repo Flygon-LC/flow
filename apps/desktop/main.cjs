@@ -4,6 +4,8 @@
 const {app,BrowserWindow,ipcMain,screen,shell,utilityProcess,Menu}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs');
+const net=require('node:net');
+const dgram=require('node:dgram');
 
 // The 3D office draws two eye views at 4K: always on the discrete GPU of a laptop with two.
 app.commandLine.appendSwitch('force_high_performance_gpu');
@@ -112,6 +114,59 @@ ipcMain.handle('flow3d:calibration',async e=>{
   return new Promise(r=>{calibWaiters.push(r);host.postMessage({type:'calibration'})});
 });
 ipcMain.on('flow3d:beat',e=>{if(fromFlow(e)&&active)host?.postMessage({type:'beat'})});
+
+// Fleet networking IPC (TCP reachability probe, UDP Wake-on-LAN, remote desktop/SSH URL handoff).
+function probeTcp(hostName,port,timeoutMs=1800){
+  const h=String(hostName||'').trim();
+  const p=Number(port);
+  if(!h||h.length>200||!Number.isInteger(p)||p<1||p>65535)return Promise.resolve({ok:false});
+  return new Promise(resolve=>{
+    const start=Date.now();
+    let done=false;
+    const sock=net.createConnection({host:h,port:p});
+    const finish=res=>{if(done)return;done=true;sock.destroy();resolve(res)};
+    sock.setTimeout(timeoutMs);
+    sock.once('connect',()=>finish({ok:true,ms:Math.max(1,Date.now()-start)}));
+    sock.once('timeout',()=>finish({ok:false}));
+    sock.once('error',()=>finish({ok:false}));
+  });
+}
+function sendWakeOnLan(macRaw,localHostHint=''){
+  const hex=String(macRaw||'').replace(/[^0-9a-fA-F]/g,'');
+  if(hex.length!==12)return Promise.resolve({ok:false,error:'Invalid MAC address.'});
+  const mac=Buffer.from(hex,'hex');
+  const packet=Buffer.alloc(102,0xff);
+  for(let i=0;i<16;i++)mac.copy(packet,6+i*6);
+  const targets=['255.255.255.255'];
+  const parts=String(localHostHint||'').trim().split('.');
+  if(parts.length===4&&parts.every(n=>/^\d{1,3}$/.test(n)&&Number(n)<=255)){
+    const sub=`${parts[0]}.${parts[1]}.${parts[2]}.255`;
+    if(!targets.includes(sub))targets.unshift(sub);
+  }
+  return new Promise(resolve=>{
+    const sock=dgram.createSocket('udp4');
+    sock.once('error',err=>{try{sock.close()}catch{}resolve({ok:false,error:err.message})});
+    sock.bind(()=>{
+      try{sock.setBroadcast(true)}catch(err){sock.close();resolve({ok:false,error:err.message});return}
+      let pending=targets.length*2,sentAny=false;
+      for(const t of targets){
+        for(const port of [9,7]){
+          sock.send(packet,0,packet.length,port,t,err=>{
+            if(!err)sentAny=true;
+            if(--pending===0){sock.close();resolve(sentAny?{ok:true}:{ok:false,error:'Broadcast failed.'})}
+          });
+        }
+      }
+    });
+  });
+}
+const FLEET_SCHEMES=/^(vnc|rdp|ssh|screens|jump):/i;
+ipcMain.handle('fleet:probe',(_e,h,p)=>fromFlow(_e)?probeTcp(h,p):{ok:false});
+ipcMain.handle('fleet:wake',(_e,mac,hint)=>fromFlow(_e)?sendWakeOnLan(mac,hint):{ok:false});
+ipcMain.handle('fleet:open',(_e,u)=>{
+  if(!fromFlow(_e)||typeof u!=='string'||!FLEET_SCHEMES.test(u))return {ok:false};
+  return shell.openExternal(u).then(()=>({ok:true}),err=>({ok:false,error:err.message}));
+});
 
 app.whenReady().then(()=>{
   createWindow();
