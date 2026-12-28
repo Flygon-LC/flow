@@ -1,148 +1,231 @@
 import SwiftUI
 import UIKit
 
-// Fleet machine connections — studio-rendered hardware grid and frosted glass connection sheets for
-// Macs, Windows PCs, servers and NAS units with Local vs. Tailscale automatic reachability routing,
-// Screen Sharing / RDP / SSH / Web launch, Wake-on-LAN, and live Flow agent pairing.
+// Fleet machine connections — full-bleed luminous Flow silk-glass backdrop, native iOS 26 Liquid Glass
+// hardware cards with signal telemetry, and a Bento Control Deck for Screen Sharing / RDP, SSH,
+// Web Console, Wake-on-LAN ignition, dual-path Local/Tailscale routing, and paired live Flow agents.
 
-// MARK: Shared Fleet Visual Primitives
+// MARK: Luminous Backdrop & iOS 26 Liquid Glass Primitives
 
 private struct FleetBackdrop: View {
     @Environment(\.colorScheme) private var scheme
+    var blurred: Bool = false
 
     var body: some View {
         ZStack {
-            if scheme == .dark {
-                LinearGradient(
-                    colors: [Color(hex: "#0F1413")!, Color(hex: "#12181B")!, Color(hex: "#0D1114")!],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                RadialGradient(
-                    colors: [Color(hex: "#294C33")!.opacity(0.45), .clear],
-                    center: .topLeading,
-                    startRadius: 20,
-                    endRadius: 380
-                )
-                RadialGradient(
-                    colors: [Color(hex: "#1E3A5F")!.opacity(0.32), .clear],
-                    center: .bottomTrailing,
-                    startRadius: 30,
-                    endRadius: 420
-                )
-            } else {
-                LinearGradient(
-                    colors: [Color(hex: "#EEF4F0")!, Color(hex: "#F3F6F5")!, Color(hex: "#E6EFEA")!],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                RadialGradient(
-                    colors: [Color(hex: "#CBE4C9")!.opacity(0.55), .clear],
-                    center: .topLeading,
-                    startRadius: 10,
-                    endRadius: 360
-                )
-                RadialGradient(
-                    colors: [Color(hex: "#CFE0EE")!.opacity(0.48), .clear],
-                    center: .bottomTrailing,
-                    startRadius: 20,
-                    endRadius: 400
-                )
-            }
+            Image("FleetBackdrop")
+                .resizable()
+                .scaledToFill()
+                .blur(radius: blurred ? 18 : 0)
+                .scaleEffect(blurred ? 1.08 : 1.0)
+                .overlay {
+                    if scheme == .dark {
+                        LinearGradient(
+                            colors: [
+                                Color.black.opacity(blurred ? 0.42 : 0.28),
+                                Color.black.opacity(blurred ? 0.28 : 0.10),
+                                Color.black.opacity(blurred ? 0.50 : 0.36)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    } else {
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(blurred ? 0.48 : 0.30),
+                                Color.white.opacity(blurred ? 0.22 : 0.06),
+                                Color.white.opacity(blurred ? 0.36 : 0.16)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                }
         }
         .ignoresSafeArea()
     }
 }
 
-private struct FleetHardwareImage: View {
+private struct FleetHardwareStage: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let kind: MachineKind
-    var height: CGFloat = 92
+    var height: CGFloat = 94
+    var floating: Bool = false
+    var glowColor: Color? = nil
+
+    @State private var floatUp = false
 
     var body: some View {
-        Image(kind.imageAssetName)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(height: height)
-            .shadow(
-                color: .black.opacity(scheme == .dark ? 0.45 : 0.16),
-                radius: height * 0.13,
-                x: 0,
-                y: height * 0.08
-            )
+        ZStack {
+            if let glowColor {
+                Ellipse()
+                    .fill(
+                        RadialGradient(
+                            colors: [glowColor.opacity(scheme == .dark ? 0.34 : 0.20), .clear],
+                            center: .center,
+                            startRadius: 6,
+                            endRadius: height * 0.82
+                        )
+                    )
+                    .frame(width: height * 1.9, height: height * 1.15)
+                    .blur(radius: 14)
+            }
+
+            Image(kind.imageAssetName)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(height: height)
+                .shadow(
+                    color: .black.opacity(scheme == .dark ? 0.55 : 0.22),
+                    radius: height * 0.14,
+                    x: 0,
+                    y: height * 0.09
+                )
+                .offset(y: (floating && !reduceMotion && floatUp) ? -4 : 0)
+        }
+        .onAppear {
+            guard floating && !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+                floatUp = true
+            }
+        }
     }
 }
 
-private struct FleetGlassCard<Content: View>: View {
+private struct FleetLiquidSurface<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
-    var cornerRadius: CGFloat = 20
-    var highlightBorder: Color? = nil
+    var cornerRadius: CGFloat = 24
+    var interactive: Bool = false
+    var accentStroke: Color? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        content
-            .background {
-                ZStack {
-                    shape.fill(scheme == .dark ? Color(hex: "#1C2124")!.opacity(0.76) : Color.white.opacity(0.74))
-                    shape.fill(.ultraThinMaterial)
-                }
-            }
-            .clipShape(shape)
-            .overlay {
-                if let highlightBorder {
-                    shape.strokeBorder(highlightBorder, lineWidth: 1.25)
-                } else {
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: scheme == .dark
-                                ? [Color.white.opacity(0.18), Color.white.opacity(0.05)]
-                                : [Color.white.opacity(0.95), Color.black.opacity(0.06)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 1
+        if #available(iOS 26.0, *) {
+            content
+                .background {
+                    shape.fill(
+                        scheme == .dark
+                            ? Color(hex: "#101616")!.opacity(0.42)
+                            : Color.white.opacity(0.46)
                     )
                 }
-            }
-            .shadow(
-                color: .black.opacity(scheme == .dark ? 0.30 : 0.06),
-                radius: 14,
-                x: 0,
-                y: 6
-            )
+                .glassEffect(
+                    interactive ? .regular.interactive() : .regular,
+                    in: shape
+                )
+                .overlay {
+                    if let accentStroke {
+                        shape.strokeBorder(accentStroke, lineWidth: 1.5)
+                    }
+                }
+                .shadow(
+                    color: .black.opacity(scheme == .dark ? 0.32 : 0.08),
+                    radius: 16,
+                    x: 0,
+                    y: 8
+                )
+        } else {
+            content
+                .background {
+                    ZStack {
+                        shape.fill(scheme == .dark ? Color(hex: "#141A1B")!.opacity(0.70) : Color.white.opacity(0.72))
+                        shape.fill(.ultraThinMaterial)
+                    }
+                }
+                .clipShape(shape)
+                .overlay {
+                    if let accentStroke {
+                        shape.strokeBorder(accentStroke, lineWidth: 1.5)
+                    } else {
+                        shape.strokeBorder(
+                            LinearGradient(
+                                colors: scheme == .dark
+                                    ? [Color.white.opacity(0.24), Color.white.opacity(0.05)]
+                                    : [Color.white.opacity(0.95), Color.black.opacity(0.07)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1
+                        )
+                    }
+                }
+                .shadow(
+                    color: .black.opacity(scheme == .dark ? 0.34 : 0.09),
+                    radius: 16,
+                    x: 0,
+                    y: 8
+                )
+        }
     }
 }
 
-private struct FleetActionBadge: View {
-    let symbol: String
-    let topColor: Color
-    let bottomColor: Color
+// 3-bar precision latency telemetry indicator.
+private struct SignalBars: View {
+    let latencyMs: Int?
+    let checking: Bool
+
+    private var activeBars: Int {
+        guard let ms = latencyMs else { return 0 }
+        if ms < 25 { return 3 }
+        if ms < 90 { return 2 }
+        return 1
+    }
+
+    private var activeColor: Color {
+        guard let ms = latencyMs else { return checking ? Theme.warn : Theme.faint }
+        return ms < 90 ? Theme.green : Theme.warn
+    }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            ForEach(0..<3, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(i < activeBars ? activeColor : Theme.faint.opacity(0.35))
+                    .frame(width: 2.5, height: CGFloat(5 + i * 3))
+            }
+        }
+        .frame(height: 11, alignment: .bottom)
+    }
+}
+
+private struct PulsingBeacon: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let color: Color
+    var active: Bool = true
+    @State private var pulse = false
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(LinearGradient(colors: [topColor, bottomColor], startPoint: .top, endPoint: .bottom))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
-                )
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
+            if active && !reduceMotion {
+                Circle()
+                    .fill(color.opacity(pulse ? 0 : 0.45))
+                    .frame(width: 16, height: 16)
+                    .scaleEffect(pulse ? 1.55 : 0.55)
+            }
+            Circle()
+                .fill(color)
+                .frame(width: 7, height: 7)
+                .shadow(color: active ? color.opacity(0.75) : .clear, radius: 4)
         }
-        .frame(width: 34, height: 34)
-        .shadow(color: bottomColor.opacity(0.28), radius: 4, x: 0, y: 2)
+        .frame(width: 14, height: 14)
+        .onAppear {
+            guard active && !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.9).repeatForever(autoreverses: false)) {
+                pulse = true
+            }
+        }
     }
 }
 
 private struct FleetPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.972 : 1)
-            .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.965 : 1)
+            .opacity(configuration.isPressed ? 0.94 : 1)
+            .animation(.spring(response: 0.24, dampingFraction: 0.74), value: configuration.isPressed)
     }
 }
 
@@ -153,6 +236,7 @@ struct FleetGridView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var fleet = FleetStore.shared
     @State private var agents = AgentsStore.shared
+    @State private var compactList = false
 
     var onSelectMachine: (MachineConnection) -> Void
     var onAddMachine: (MachineConnection?) -> Void
@@ -160,6 +244,12 @@ struct FleetGridView: View {
 
     private var reachableCount: Int {
         fleet.machines.filter { fleet.probes[$0.id]?.isAnyReachable == true }.count
+    }
+
+    private var avgLatencyMs: Int? {
+        let samples = fleet.machines.compactMap { $0.resolvedEndpoint(probe: fleet.probes[$0.id])?.latencyMs }
+        guard !samples.isEmpty else { return nil }
+        return samples.reduce(0, +) / samples.count
     }
 
     private var isCheckingAny: Bool {
@@ -171,19 +261,33 @@ struct FleetGridView: View {
     }
 
     var body: some View {
-        ZStack {
-            FleetBackdrop()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if fleet.machines.isEmpty && discovered.isEmpty {
+                    emptyState
+                } else {
+                    missionControlBar
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if fleet.machines.isEmpty && discovered.isEmpty {
-                        emptyState
-                    } else {
-                        statusStrip
-
-                        if !fleet.machines.isEmpty {
+                    if !fleet.machines.isEmpty {
+                        if compactList {
+                            VStack(spacing: 12) {
+                                ForEach(fleet.machines) { machine in
+                                    let live = agentsFor(machine)
+                                    MachineCompactRow(
+                                        machine: machine,
+                                        probe: fleet.probes[machine.id],
+                                        agentCount: live.count,
+                                        waitingCount: live.filter { $0.state == .waiting }.count,
+                                        onOpen: { onSelectMachine(machine) },
+                                        onEdit: { onEditMachine(machine) },
+                                        onProbe: { Task { await fleet.probe(machine) } },
+                                        onDelete: { fleet.delete(machine.id) }
+                                    )
+                                }
+                            }
+                        } else {
                             LazyVGrid(
-                                columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 210 : 162), spacing: 14)],
+                                columns: [GridItem(.adaptive(minimum: sizeClass == .regular ? 215 : 162), spacing: 14)],
                                 spacing: 14
                             ) {
                                 ForEach(fleet.machines) { machine in
@@ -201,23 +305,24 @@ struct FleetGridView: View {
                                 }
                             }
                         }
+                    }
 
-                        if !discovered.isEmpty {
-                            discoveredSection
-                        }
+                    if !discovered.isEmpty {
+                        discoveredSection
+                    }
 
-                        if fleet.machines.isEmpty {
-                            quickAddRow
-                        }
+                    if fleet.machines.isEmpty {
+                        quickAddRow
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 28)
-                .frame(maxWidth: 1100)
-                .frame(maxWidth: .infinity)
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 32)
+            .frame(maxWidth: 1100)
+            .frame(maxWidth: .infinity)
         }
+        .background { FleetBackdrop() }
         .task(id: model.envID) {
             if let api = model.api {
                 await fleet.refreshRunners(api, env: model.envID)
@@ -238,81 +343,96 @@ struct FleetGridView: View {
         }
     }
 
-    // Compact glass status pill strip keeps the hardware grid front and center above the fold.
-    private var statusStrip: some View {
-        FleetGlassCard(cornerRadius: 15) {
-            HStack(spacing: 10) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(reachableCount > 0 ? Theme.green : Theme.faint)
-                        .frame(width: 8, height: 8)
-                        .shadow(color: reachableCount > 0 ? Theme.green.opacity(0.6) : .clear, radius: 4)
-                    Text("\(reachableCount) online")
+    // Mission-control header bar: live radar telemetry pill on left, glass action cluster on right.
+    private var missionControlBar: some View {
+        HStack(spacing: 10) {
+            FleetLiquidSurface(cornerRadius: 20) {
+                HStack(spacing: 8) {
+                    PulsingBeacon(color: reachableCount > 0 ? Theme.green : Theme.faint, active: reachableCount > 0)
+                    Text("\(reachableCount)/\(fleet.machines.count) Online")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(Theme.ink)
-                }
-
-                Text("·")
-                    .foregroundStyle(Theme.faint)
-
-                Text("\(fleet.machines.count) \(fleet.machines.count == 1 ? "machine" : "machines")")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.muted)
-
-                if agents.agents.count > 0 {
-                    Text("·")
-                        .foregroundStyle(Theme.faint)
-                    HStack(spacing: 3) {
-                        Image(systemName: "sparkles")
-                            .font(.caption2.weight(.semibold))
-                        Text("\(agents.agents.count)")
-                            .font(.subheadline.weight(.medium).monospacedDigit())
+                    if let avg = avgLatencyMs {
+                        Text("·")
+                            .foregroundStyle(Theme.faint)
+                        Text("\(avg)ms")
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Theme.accent)
                     }
-                    .foregroundStyle(agents.waiting > 0 ? Theme.brick : Theme.accent)
-                }
-
-                Spacer(minLength: 4)
-
-                Button {
-                    Task { await fleet.probeAll() }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.caption.weight(.semibold))
-                            .rotationEffect(.degrees(isCheckingAny ? 180 : 0))
-                        Text(isCheckingAny ? "Checking" : "Ping")
-                            .font(.caption.weight(.semibold))
+                    if agents.agents.count > 0 {
+                        Text("·")
+                            .foregroundStyle(Theme.faint)
+                        HStack(spacing: 3) {
+                            Image(systemName: "sparkles")
+                                .font(.caption2.weight(.bold))
+                            Text("\(agents.agents.count)")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                        }
+                        .foregroundStyle(agents.waiting > 0 ? Theme.brick : Theme.accent)
                     }
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(Theme.accentWash, in: Capsule())
                 }
-                .buttonStyle(.plain)
-                .disabled(isCheckingAny)
-                .accessibilityLabel("Check machine reachability")
+                .padding(.horizontal, 14)
+                .frame(height: 40)
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 46)
+
+            Spacer(minLength: 4)
+
+            // Floating glass action cluster (Ping | Layout toggle)
+            FleetLiquidSurface(cornerRadius: 20, interactive: true) {
+                HStack(spacing: 0) {
+                    Button {
+                        Task { await fleet.probeAll() }
+                    } label: {
+                        Image(systemName: isCheckingAny ? "antenna.radiowaves.left.and.right" : "bolt.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(isCheckingAny ? Theme.warn : Theme.accent)
+                            .frame(width: 40, height: 40)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isCheckingAny)
+                    .accessibilityLabel("Check machine reachability")
+
+                    Rectangle()
+                        .fill(Theme.line.opacity(0.6))
+                        .frame(width: 1, height: 18)
+
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                            compactList.toggle()
+                        }
+                    } label: {
+                        Image(systemName: compactList ? "square.grid.2x2" : "rectangle.grid.1x2")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.ink)
+                            .frame(width: 40, height: 40)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(compactList ? "Grid layout" : "List layout")
+                }
+            }
         }
     }
 
     private var discoveredSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Discovered from Flow")
-                .flowSectionTitle()
-                .padding(.horizontal, 4)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.muted)
+                .textCase(.uppercase)
+                .padding(.horizontal, 6)
 
-            FleetGlassCard(cornerRadius: 20) {
+            FleetLiquidSurface(cornerRadius: 22) {
                 VStack(spacing: 0) {
                     ForEach(Array(discovered.enumerated()), id: \.element.id) { idx, item in
                         if idx > 0 {
-                            Rectangle().fill(Theme.line.opacity(0.65)).frame(height: 1).padding(.leading, 64)
+                            Rectangle().fill(Theme.line.opacity(0.5)).frame(height: 1).padding(.leading, 68)
                         }
                         let guessed = Self.guessKind(for: item.name)
                         HStack(spacing: 12) {
-                            FleetHardwareImage(kind: guessed, height: 34)
-                                .frame(width: 44)
+                            FleetHardwareStage(kind: guessed, height: 34)
+                                .frame(width: 46)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
@@ -331,7 +451,7 @@ struct FleetGridView: View {
                                 onAddMachine(Self.draft(for: item.name))
                             } label: {
                                 Text("Add")
-                                    .font(.caption.weight(.semibold))
+                                    .font(.caption.weight(.bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 14)
                                     .frame(height: 30)
@@ -340,32 +460,27 @@ struct FleetGridView: View {
                             .buttonStyle(.plain)
                         }
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
+                        .padding(.vertical, 12)
                     }
                 }
             }
-
-            Text("Runners and live hosts from your Flow workspace. Addresses stay private on this device.")
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 4)
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 18) {
-            HStack(spacing: -12) {
-                FleetHardwareImage(kind: .macStudio, height: 64)
-                FleetHardwareImage(kind: .macBook, height: 78)
-                FleetHardwareImage(kind: .windowsPC, height: 70)
+        VStack(spacing: 20) {
+            HStack(spacing: -14) {
+                FleetHardwareStage(kind: .macStudio, height: 68)
+                FleetHardwareStage(kind: .macBook, height: 84, floating: true, glowColor: Theme.green)
+                FleetHardwareStage(kind: .windowsPC, height: 74)
             }
-            .padding(.top, 24)
+            .padding(.top, 28)
 
             VStack(spacing: 6) {
-                Text("Control your fleet")
-                    .font(.title3.weight(.bold))
+                Text("Your Fleet, On Tap")
+                    .font(.title2.weight(.bold))
                     .foregroundStyle(Theme.ink)
-                Text("Add your Macs, Windows PCs, servers or NAS on this device for automatic Local & Tailscale routing, Screen Sharing, RDP, SSH and Wake-on-LAN.")
+                Text("Connect Macs, Windows PCs, servers and NAS over Local LAN or Tailscale—with Screen Sharing, RDP, SSH and Wake-on-LAN.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
@@ -373,19 +488,19 @@ struct FleetGridView: View {
 
             quickAddRow
 
-            Text("Machine addresses stay private on this device and are never uploaded to Flow.")
+            Text("Addresses stay private on this device and are never uploaded to Flow.")
                 .font(.caption)
-                .foregroundStyle(Theme.faint)
+                .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
         }
         .padding(.horizontal, 18)
         .frame(maxWidth: 460)
         .frame(maxWidth: .infinity)
-        .padding(.top, 24)
+        .padding(.top, 18)
     }
 
     private var quickAddRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             quickAddTile(title: "Mac", kind: .macBook) {
                 onAddMachine(MachineConnection(name: "", kind: .macBook, screenProtocol: .vnc, screenPort: 5900, screenUsesSSH: true))
             }
@@ -400,15 +515,15 @@ struct FleetGridView: View {
 
     private func quickAddTile(title: String, kind: MachineKind, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            FleetGlassCard(cornerRadius: 16) {
+            FleetLiquidSurface(cornerRadius: 18, interactive: true) {
                 VStack(spacing: 8) {
-                    FleetHardwareImage(kind: kind, height: 42)
+                    FleetHardwareStage(kind: kind, height: 44)
                     Text("+ \(title)")
-                        .font(.caption.weight(.semibold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(Theme.ink)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
+                .padding(.vertical, 14)
             }
         }
         .buttonStyle(FleetPressStyle())
@@ -453,7 +568,7 @@ struct FleetGridView: View {
     }
 }
 
-// MARK: Machine Grid Tile
+// MARK: Liquid Glass Machine Card (Grid)
 
 private struct MachineTileCard: View {
     let machine: MachineConnection
@@ -469,21 +584,47 @@ private struct MachineTileCard: View {
         machine.resolvedEndpoint(probe: probe)
     }
 
-    private var isReachable: Bool {
-        resolved?.latencyMs != nil
+    private var capabilitySummary: String {
+        var tags: [String] = []
+        if machine.screenProtocol == .vnc { tags.append("VNC") }
+        else if machine.screenProtocol == .rdp { tags.append("RDP") }
+        if machine.sshEnabled { tags.append("SSH") }
+        if machine.hasValidMAC && tags.count < 2 { tags.append("WoL") }
+        if !machine.webEndpoint.isEmpty && tags.count < 2 { tags.append("WEB") }
+        return tags.joined(separator: " · ")
     }
 
     var body: some View {
         Button(action: onOpen) {
-            FleetGlassCard(
-                cornerRadius: 22,
-                highlightBorder: waitingCount > 0 ? Theme.brick.opacity(0.6) : nil
+            FleetLiquidSurface(
+                cornerRadius: 24,
+                interactive: true,
+                accentStroke: waitingCount > 0 ? Theme.brick.opacity(0.75) : nil
             ) {
                 VStack(alignment: .leading, spacing: 10) {
-                    // Top status + agent badge row
+                    // Top telemetry row: signal bars + RTT on left, agent badge or ellipsis on right
                     HStack(spacing: 6) {
-                        statusPill
+                        HStack(spacing: 5) {
+                            SignalBars(latencyMs: resolved?.latencyMs, checking: probe?.isChecking == true)
+                            if let ms = resolved?.latencyMs {
+                                Text("\(ms)ms")
+                                    .font(.caption2.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(Theme.ink.opacity(0.85))
+                            } else if probe?.isChecking == true {
+                                Text("…")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Theme.warn)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .background(
+                            (resolved?.latencyMs != nil ? Theme.green.opacity(0.18) : Theme.hover.opacity(0.7)),
+                            in: Capsule()
+                        )
+
                         Spacer(minLength: 4)
+
                         if agentCount > 0 {
                             HStack(spacing: 3) {
                                 Image(systemName: "sparkles")
@@ -493,23 +634,26 @@ private struct MachineTileCard: View {
                             }
                             .foregroundStyle(waitingCount > 0 ? .white : Theme.accent)
                             .padding(.horizontal, 7)
-                            .frame(height: 20)
-                            .background(
-                                waitingCount > 0 ? Theme.brick : Theme.accentWash,
-                                in: Capsule()
-                            )
+                            .frame(height: 22)
+                            .background(waitingCount > 0 ? Theme.brick : Theme.accentWash, in: Capsule())
+                        } else {
+                            cardMenu
                         }
                     }
 
-                    // Floating studio hardware render — no boxy frame behind it
-                    FleetHardwareImage(kind: machine.kind, height: 88)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 2)
+                    // Center hero hardware render with soft ambient aura
+                    FleetHardwareStage(
+                        kind: machine.kind,
+                        height: 92,
+                        glowColor: waitingCount > 0 ? Theme.brick : (resolved?.latencyMs != nil ? Theme.green : nil)
+                    )
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 2)
 
-                    // Machine name spans full card width; route + ellipsis menu sit cleanly below
+                    // Full-width bold name + route & protocol badges
                     VStack(alignment: .leading, spacing: 4) {
                         Text(machine.name)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 16.5, weight: .bold))
                             .foregroundStyle(Theme.ink)
                             .lineLimit(1)
 
@@ -520,26 +664,16 @@ private struct MachineTileCard: View {
                                 .font(.caption.weight(.medium))
                                 .lineLimit(1)
                             Spacer(minLength: 2)
-                            Menu {
-                                Button("Connect", systemImage: "bolt.horizontal", action: onOpen)
-                                Button("Check reachability", systemImage: "arrow.clockwise", action: onProbe)
-                                Button("Edit machine", systemImage: "pencil", action: onEdit)
-                                if let host = resolved?.host, machine.sshEnabled {
-                                    Button("Copy SSH command", systemImage: "doc.on.doc") {
-                                        UIPasteboard.general.string = machine.sshCommand(host: host)
-                                    }
-                                }
-                                Divider()
-                                Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
-                            } label: {
-                                Image(systemName: "ellipsis")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Theme.muted)
-                                    .frame(width: 28, height: 22, alignment: .trailing)
-                                    .contentShape(.rect)
+                            if agentCount > 0 {
+                                cardMenu
+                            } else if !capabilitySummary.isEmpty {
+                                Text(capabilitySummary)
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Theme.accent)
+                                    .padding(.horizontal, 6)
+                                    .frame(height: 18)
+                                    .background(Theme.accentWash.opacity(0.85), in: Capsule())
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Options for \(machine.name)")
                         }
                         .foregroundStyle(Theme.muted)
                     }
@@ -553,40 +687,111 @@ private struct MachineTileCard: View {
         .accessibilityLabel("\(machine.name), \(machine.routePolicy.shortBadge)")
     }
 
-    @ViewBuilder
-    private var statusPill: some View {
-        if let ms = resolved?.latencyMs {
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(Theme.green)
-                    .frame(width: 6, height: 6)
-                Text("\(ms)ms")
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Theme.accent)
+    private var cardMenu: some View {
+        Menu {
+            Button("Open Control Deck", systemImage: "bolt.horizontal", action: onOpen)
+            Button("Ping routes", systemImage: "arrow.clockwise", action: onProbe)
+            Button("Edit machine", systemImage: "pencil", action: onEdit)
+            if let host = resolved?.host, machine.sshEnabled {
+                Button("Copy SSH command", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = machine.sshCommand(host: host)
+                }
             }
-            .padding(.horizontal, 7)
-            .frame(height: 20)
-            .background(Theme.accentWash, in: Capsule())
-        } else if probe?.isChecking == true {
-            HStack(spacing: 4) {
-                Circle().fill(Theme.warn).frame(width: 6, height: 6)
-                Text("Checking")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(Theme.warn)
+            Divider()
+            Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Theme.muted)
+                .frame(width: 24, height: 22, alignment: .trailing)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Options for \(machine.name)")
+    }
+}
+
+// MARK: Compact List Row (when toggled)
+
+private struct MachineCompactRow: View {
+    let machine: MachineConnection
+    let probe: MachineProbe?
+    let agentCount: Int
+    let waitingCount: Int
+    let onOpen: () -> Void
+    let onEdit: () -> Void
+    let onProbe: () -> Void
+    let onDelete: () -> Void
+
+    private var resolved: (host: String, route: ActiveRoute, latencyMs: Int?)? {
+        machine.resolvedEndpoint(probe: probe)
+    }
+
+    var body: some View {
+        Button(action: onOpen) {
+            FleetLiquidSurface(
+                cornerRadius: 20,
+                interactive: true,
+                accentStroke: waitingCount > 0 ? Theme.brick.opacity(0.75) : nil
+            ) {
+                HStack(spacing: 14) {
+                    FleetHardwareStage(kind: machine.kind, height: 48)
+                        .frame(width: 66)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(machine.name)
+                                .font(.body.weight(.bold))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                            if agentCount > 0 {
+                                Tag(text: "\(agentCount)", color: waitingCount > 0 ? Theme.danger : Theme.accent, icon: "sparkles")
+                            }
+                        }
+                        HStack(spacing: 6) {
+                            Image(systemName: resolved?.route.systemImage ?? machine.routePolicy.systemImage)
+                                .font(.caption2.weight(.semibold))
+                            Text(resolved?.host ?? machine.routePolicy.shortBadge)
+                                .font(.caption.monospaced())
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(Theme.muted)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    VStack(alignment: .trailing, spacing: 4) {
+                        HStack(spacing: 5) {
+                            SignalBars(latencyMs: resolved?.latencyMs, checking: probe?.isChecking == true)
+                            if let ms = resolved?.latencyMs {
+                                Text("\(ms)ms")
+                                    .font(.caption.weight(.bold).monospacedDigit())
+                                    .foregroundStyle(Theme.accent)
+                            }
+                        }
+                        Text(machine.routePolicy.shortBadge)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Theme.muted)
+                    }
+
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.faint)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, 7)
-            .frame(height: 20)
-            .background(Theme.warn.opacity(0.14), in: Capsule())
-        } else {
-            Circle()
-                .fill(Theme.faint.opacity(0.65))
-                .frame(width: 7, height: 7)
-                .padding(.vertical, 6)
+        }
+        .buttonStyle(FleetPressStyle())
+        .contextMenu {
+            Button("Ping routes", systemImage: "arrow.clockwise", action: onProbe)
+            Button("Edit machine", systemImage: "pencil", action: onEdit)
+            Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
         }
     }
 }
 
-// MARK: Machine Connection Sheet
+// MARK: Bento Control Deck Sheet
 
 struct MachineConnectionSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -619,30 +824,22 @@ struct MachineConnectionSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                FleetBackdrop()
+                FleetBackdrop(blurred: true)
 
                 if let machine {
                     let resolved = machine.resolvedEndpoint(probe: probe)
                     let attachedAgents = liveAgents(for: machine)
 
                     ScrollView {
-                        VStack(spacing: 20) {
-                            // Hero hardware display
+                        VStack(spacing: 18) {
+                            // Floating 3D Hardware Hero Stage
                             VStack(spacing: 10) {
-                                ZStack {
-                                    Ellipse()
-                                        .fill(
-                                            RadialGradient(
-                                                colors: [Theme.green.opacity(scheme == .dark ? 0.24 : 0.16), .clear],
-                                                center: .center,
-                                                startRadius: 8,
-                                                endRadius: 96
-                                            )
-                                        )
-                                        .frame(width: 240, height: 148)
-                                        .blur(radius: 14)
-                                    FleetHardwareImage(kind: machine.kind, height: 112)
-                                }
+                                FleetHardwareStage(
+                                    kind: machine.kind,
+                                    height: 126,
+                                    floating: true,
+                                    glowColor: resolved?.latencyMs != nil ? Theme.green : Theme.person
+                                )
 
                                 VStack(spacing: 3) {
                                     Text(machine.name)
@@ -661,15 +858,15 @@ struct MachineConnectionSheet: View {
                             .padding(.top, 2)
 
                             if let banner {
-                                FleetGlassCard(
-                                    cornerRadius: 14,
-                                    highlightBorder: banner.isError ? Theme.warn.opacity(0.55) : Theme.green.opacity(0.55)
+                                FleetLiquidSurface(
+                                    cornerRadius: 16,
+                                    accentStroke: banner.isError ? Theme.warn.opacity(0.65) : Theme.green.opacity(0.65)
                                 ) {
                                     HStack(spacing: 10) {
                                         Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                                             .foregroundStyle(banner.isError ? Theme.warn : Theme.green)
                                         Text(banner.text)
-                                            .font(.footnote)
+                                            .font(.footnote.weight(.medium))
                                             .foregroundStyle(Theme.ink)
                                         Spacer(minLength: 4)
                                     }
@@ -677,137 +874,66 @@ struct MachineConnectionSheet: View {
                                 }
                             }
 
-                            // Connect action list with vivid squircle app-style badges
-                            FleetGlassCard(cornerRadius: 20) {
-                                VStack(spacing: 0) {
-                                    let rows = buildActionRows(machine: machine, resolved: resolved)
-                                    ForEach(Array(rows.enumerated()), id: \.offset) { idx, row in
-                                        if idx > 0 {
-                                            Rectangle()
-                                                .fill(Theme.line.opacity(0.6))
-                                                .frame(height: 1)
-                                                .padding(.leading, 62)
-                                        }
-                                        row
-                                    }
-                                }
-                            }
+                            // 2-Up Tactile Hero Bento Tiles (Screen Sharing / RDP + SSH Terminal)
+                            heroLaunchGrid(machine: machine, resolved: resolved)
 
-                            // Route selector card
-                            FleetGlassCard(cornerRadius: 20) {
-                                VStack(spacing: 4) {
-                                    routeRow(
-                                        icon: "arrow.triangle.branch",
-                                        title: "Automatic",
-                                        detail: machine.routePolicy == .autoLocalFirst ? "Local first" : "Tailscale first",
-                                        probeState: nil,
-                                        selected: machine.routePolicy.isAutomatic
-                                    ) {
-                                        withAnimation(.snappy(duration: 0.22)) {
-                                            let next: RoutePolicy = machine.routePolicy == .autoTailscaleFirst ? .autoLocalFirst : .autoTailscaleFirst
-                                            fleet.setRoutePolicy(machine.id, policy: next)
-                                        }
-                                        hapticCount += 1
-                                    }
+                            // Secondary Tiles (Web Console + Wake-on-LAN Ignition)
+                            secondaryActions(machine: machine, resolved: resolved)
 
-                                    routeRow(
-                                        icon: "point.3.connected.trianglepath.dotted",
-                                        title: "Tailscale",
-                                        detail: machine.trimmedTailscale.isEmpty ? "Not set" : machine.trimmedTailscale,
-                                        probeState: probe?.tailscale,
-                                        selected: machine.routePolicy == .tailscale,
-                                        monospaced: !machine.trimmedTailscale.isEmpty
-                                    ) {
-                                        guard !machine.trimmedTailscale.isEmpty else {
-                                            onEdit(machine)
-                                            return
-                                        }
-                                        withAnimation(.snappy(duration: 0.22)) {
-                                            fleet.setRoutePolicy(machine.id, policy: .tailscale)
-                                        }
-                                        hapticCount += 1
-                                    }
+                            // Dual-Path Live Route Matrix (Auto / Tailscale / Local + side-by-side endpoint cards)
+                            routeMatrix(machine: machine, resolved: resolved)
 
-                                    routeRow(
-                                        icon: "wifi",
-                                        title: "Local",
-                                        detail: machine.trimmedLocal.isEmpty ? "Not set" : machine.trimmedLocal,
-                                        probeState: probe?.local,
-                                        selected: machine.routePolicy == .local,
-                                        monospaced: !machine.trimmedLocal.isEmpty
-                                    ) {
-                                        guard !machine.trimmedLocal.isEmpty else {
-                                            onEdit(machine)
-                                            return
-                                        }
-                                        withAnimation(.snappy(duration: 0.22)) {
-                                            fleet.setRoutePolicy(machine.id, policy: .local)
-                                        }
-                                        hapticCount += 1
-                                    }
-                                }
-                                .padding(6)
-                            }
-
-                            // Subtle footer note + utility actions
+                            // Footer: SSH tunnel badge + quick utility pills
                             VStack(spacing: 10) {
                                 if machine.screenProtocol == .vnc && machine.screenUsesSSH {
-                                    HStack(spacing: 5) {
+                                    HStack(spacing: 6) {
                                         Image(systemName: "lock.shield.fill")
                                             .font(.caption2)
+                                            .foregroundStyle(Theme.green)
                                         Text("Screen Sharing uses SSH")
-                                            .font(.caption.weight(.medium))
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(Theme.muted)
                                     }
-                                    .foregroundStyle(Theme.muted)
                                 }
 
-                                HStack(spacing: 16) {
+                                HStack(spacing: 10) {
                                     if let host = resolved?.host {
-                                        Button {
+                                        utilityPill(icon: "doc.on.doc", title: "Copy host") {
                                             UIPasteboard.general.string = host
                                             showBanner("Copied address: \(host)", isError: false)
-                                        } label: {
-                                            Label("Copy host", systemImage: "doc.on.doc")
-                                                .font(.caption.weight(.medium))
-                                                .foregroundStyle(Theme.muted)
                                         }
-                                        .buttonStyle(.plain)
                                     }
-
-                                    Button {
+                                    utilityPill(
+                                        icon: "arrow.clockwise",
+                                        title: probe?.isChecking == true ? "Pinging…" : "Re-ping",
+                                        accent: true
+                                    ) {
                                         Task { await fleet.probe(machine) }
-                                    } label: {
-                                        Label(
-                                            probe?.isChecking == true ? "Checking…" : "Re-check routes",
-                                            systemImage: "arrow.clockwise"
-                                        )
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(Theme.accent)
                                     }
-                                    .buttonStyle(.plain)
-                                    .disabled(probe?.isChecking == true)
                                 }
                             }
 
-                            // Live agents paired to this machine
+                            // Live Agents Dock on this machine
                             if !attachedAgents.isEmpty {
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text("Live agents on \(machine.name)")
-                                        .flowSectionTitle()
+                                    Text("LIVE AGENTS ON \(machine.name.uppercased())")
+                                        .font(.caption2.weight(.bold))
+                                        .tracking(0.8)
+                                        .foregroundStyle(Theme.muted)
                                         .padding(.horizontal, 4)
 
-                                    FleetGlassCard(cornerRadius: 20) {
+                                    FleetLiquidSurface(cornerRadius: 22) {
                                         VStack(spacing: 0) {
                                             ForEach(Array(attachedAgents.enumerated()), id: \.element.id) { idx, agent in
                                                 if idx > 0 {
-                                                    Rectangle().fill(Theme.line.opacity(0.6)).frame(height: 1).padding(.leading, 58)
+                                                    Rectangle().fill(Theme.line.opacity(0.55)).frame(height: 1).padding(.leading, 58)
                                                 }
                                                 Button {
                                                     dismiss()
                                                     onOpenAgent(agent)
                                                 } label: {
                                                     HStack(spacing: 12) {
-                                                        Mascot(vendor: agent.vendor, state: agent.state, size: 34)
+                                                        Mascot(vendor: agent.vendor, state: agent.state, size: 36)
                                                         VStack(alignment: .leading, spacing: 2) {
                                                             Text(agent.name)
                                                                 .font(.subheadline.weight(.semibold))
@@ -821,11 +947,11 @@ struct MachineConnectionSheet: View {
                                                         Spacer(minLength: 4)
                                                         StateTag(state: agent.state, question: agent.isQuestion)
                                                         Image(systemName: "chevron.right")
-                                                            .font(.caption2.weight(.semibold))
+                                                            .font(.caption2.weight(.bold))
                                                             .foregroundStyle(Theme.faint)
                                                     }
                                                     .padding(.horizontal, 14)
-                                                    .padding(.vertical, 11)
+                                                    .padding(.vertical, 12)
                                                     .contentShape(.rect)
                                                 }
                                                 .buttonStyle(.plain)
@@ -836,7 +962,7 @@ struct MachineConnectionSheet: View {
                             }
                         }
                         .padding(.horizontal, 18)
-                        .padding(.bottom, 28)
+                        .padding(.bottom, 30)
                         .frame(maxWidth: 560)
                         .frame(maxWidth: .infinity)
                     }
@@ -850,6 +976,7 @@ struct MachineConnectionSheet: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 if let machine {
                     ToolbarItem(placement: .topBarLeading) {
@@ -861,7 +988,7 @@ struct MachineConnectionSheet: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(.bold))
                     }
                     .accessibilityLabel("Close")
                 }
@@ -872,298 +999,512 @@ struct MachineConnectionSheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    private func buildActionRows(
-        machine: MachineConnection,
-        resolved: (host: String, route: ActiveRoute, latencyMs: Int?)?
-    ) -> [AnyView] {
-        var rows: [AnyView] = []
-
-        if machine.screenProtocol != .none {
-            let isRDP = machine.screenProtocol == .rdp
-            rows.append(AnyView(
-                Button {
-                    launchScreen(machine, host: resolved?.host)
-                } label: {
-                    HStack(spacing: 14) {
-                        FleetActionBadge(
-                            symbol: isRDP ? "display" : "rectangle.on.rectangle.angled",
-                            topColor: isRDP ? Color(hex: "#3E76EB")! : Color(hex: "#4B97FF")!,
-                            bottomColor: isRDP ? Color(hex: "#214EB3")! : Color(hex: "#1E66E5")!
-                        )
-                        Text(machine.screenProtocol.actionTitle)
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(Theme.ink)
-                        Spacer(minLength: 8)
-                        Text(screenClientCaption(machine))
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.muted)
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.faint)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 56)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .disabled(resolved == nil)
-            ))
-        }
-
-        if machine.sshEnabled {
-            rows.append(AnyView(
-                HStack(spacing: 0) {
-                    Button {
-                        launchSSH(machine, host: resolved?.host)
-                    } label: {
-                        HStack(spacing: 14) {
-                            FleetActionBadge(
-                                symbol: "apple.terminal.fill",
-                                topColor: Color(hex: "#32373D")!,
-                                bottomColor: Color(hex: "#14171A")!
-                            )
-                            Text("SSH")
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(Theme.ink)
-                            Spacer(minLength: 8)
-                            Text(machine.sshClient == .automatic ? "Port \(machine.sshPort)" : machine.sshClient.title)
-                                .font(.subheadline)
-                                .foregroundStyle(Theme.muted)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Theme.faint)
-                        }
-                        .padding(.leading, 14)
-                        .padding(.trailing, resolved == nil ? 14 : 10)
-                        .frame(minHeight: 56)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(resolved == nil)
-
-                    if let host = resolved?.host {
-                        Rectangle().fill(Theme.line.opacity(0.65)).frame(width: 1, height: 24)
-                        Button {
-                            let cmd = machine.sshCommand(host: host)
-                            UIPasteboard.general.string = cmd
-                            showBanner("Copied: \(cmd)", isError: false)
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Theme.muted)
-                                .frame(width: 48, height: 56)
-                                .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Copy SSH command")
-                    }
-                }
-            ))
-        }
-
-        if let host = resolved?.host, let webURL = machine.webURL(host: host) {
-            rows.append(AnyView(
-                Button {
-                    openURL(webURL)
-                    hapticCount += 1
-                } label: {
-                    HStack(spacing: 14) {
-                        FleetActionBadge(
-                            symbol: "globe",
-                            topColor: Color(hex: "#5EA568")!,
-                            bottomColor: Color(hex: "#325E38")!
-                        )
-                        Text("Web Console")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(Theme.ink)
-                        Spacer(minLength: 8)
-                        Text(machine.webEndpoint)
-                            .font(.subheadline.monospaced())
-                            .foregroundStyle(Theme.muted)
-                            .lineLimit(1)
-                        Image(systemName: "arrow.up.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.faint)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 56)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            ))
-        }
-
-        if machine.hasValidMAC {
-            let waking = fleet.wakingIDs.contains(machine.id)
-            rows.append(AnyView(
-                Button {
-                    Task { await sendWake(machine) }
-                } label: {
-                    HStack(spacing: 14) {
-                        FleetActionBadge(
-                            symbol: "bolt.fill",
-                            topColor: Color(hex: "#F0A83C")!,
-                            bottomColor: Color(hex: "#C77614")!
-                        )
-                        Text("Wake-on-LAN")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(Theme.ink)
-                        Spacer(minLength: 8)
-                        if waking {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text(machine.trimmedMAC)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(Theme.muted)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Theme.faint)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 56)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .disabled(waking)
-            ))
-        }
-
-        if rows.isEmpty {
-            rows.append(AnyView(
-                HStack(spacing: 12) {
-                    Text("No services enabled")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.muted)
-                    Spacer()
-                    Button("Configure") { onEdit(machine) }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                }
-                .padding(.horizontal, 16)
-                .frame(minHeight: 54)
-            ))
-        }
-
-        return rows
-    }
+    // MARK: Hero 2-Up Bento Tiles
 
     @ViewBuilder
-    private func statusCapsule(resolved: (host: String, route: ActiveRoute, latencyMs: Int?)?, probe: MachineProbe?) -> some View {
-        if let resolved, let ms = resolved.latencyMs {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(Theme.green)
-                    .frame(width: 7, height: 7)
-                    .shadow(color: Theme.green.opacity(0.65), radius: 3)
-                Text("\(resolved.route.title) · \(ms)ms")
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Theme.accent)
-            }
-            .padding(.horizontal, 11)
-            .frame(height: 26)
-            .background(Theme.accentWash, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.green.opacity(0.35), lineWidth: 1))
-        } else if probe?.isChecking == true {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.mini)
-                Text("Checking routes…")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.warn)
-            }
-            .padding(.horizontal, 11)
-            .frame(height: 26)
-            .background(Theme.warn.opacity(0.14), in: Capsule())
-        } else if let resolved {
-            HStack(spacing: 5) {
-                Image(systemName: resolved.route.systemImage)
-                    .font(.caption2.weight(.semibold))
-                Text(resolved.host)
-                    .font(.caption.monospaced())
-            }
-            .foregroundStyle(Theme.muted)
-            .padding(.horizontal, 11)
-            .frame(height: 26)
-            .background(Theme.hover, in: Capsule())
-        } else {
-            Text("Add Local or Tailscale host")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 11)
-                .frame(height: 26)
-                .background(Theme.hover, in: Capsule())
-        }
-    }
-
-    private func routeRow(
-        icon: String,
-        title: String,
-        detail: String,
-        probeState: EndpointProbe?,
-        selected: Bool,
-        monospaced: Bool = false,
-        action: @escaping () -> Void
+    private func heroLaunchGrid(
+        machine: MachineConnection,
+        resolved: (host: String, route: ActiveRoute, latencyMs: Int?)?
     ) -> some View {
-        Button(action: action) {
+        let hasScreen = machine.screenProtocol != .none
+        let hasSSH = machine.sshEnabled
+
+        if hasScreen || hasSSH {
             HStack(spacing: 12) {
-                Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(selected ? Theme.accent : Theme.muted)
-                    .frame(width: 24)
-                Text(title)
-                    .font(.body.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(Theme.ink)
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(detail)
-                        .font(monospaced ? .caption.monospaced() : .subheadline)
-                        .foregroundStyle(selected ? Theme.ink.opacity(0.85) : Theme.muted)
-                        .lineLimit(1)
-                    if let probeState {
-                        switch probeState {
-                        case .reachable(let ms):
-                            HStack(spacing: 4) {
-                                Circle().fill(Theme.green).frame(width: 5, height: 5)
-                                Text("\(ms)ms")
-                                    .font(.caption2.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(Theme.accent)
+                if hasScreen {
+                    let isRDP = machine.screenProtocol == .rdp
+                    Button {
+                        launchScreen(machine, host: resolved?.host)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack {
+                                Image(systemName: isRDP ? "display" : "rectangle.on.rectangle.angled")
+                                    .font(.system(size: 22, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                Spacer()
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white.opacity(0.75))
                             }
-                        case .checking:
-                            Text("Checking…")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.warn)
-                        case .unreachable:
-                            Text("Offline")
-                                .font(.caption2)
-                                .foregroundStyle(Theme.faint)
-                        case .unknown:
-                            EmptyView()
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(machine.screenProtocol.actionTitle)
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                Text("\(screenClientCaption(machine)) · :\(String(machine.screenPort))")
+                                    .font(.caption.weight(.medium).monospacedDigit())
+                                    .foregroundStyle(.white.opacity(0.82))
+                            }
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
+                        .background {
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: isRDP
+                                            ? [Color(hex: "#3B77F5")!, Color(hex: "#1C46B8")!]
+                                            : [Color(hex: "#3A94FF")!, Color(hex: "#1560DB")!],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                        .strokeBorder(
+                                            LinearGradient(
+                                                colors: [Color.white.opacity(0.42), Color.white.opacity(0.06)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            ),
+                                            lineWidth: 1
+                                        )
+                                )
+                                .shadow(color: Color(hex: "#1560DB")!.opacity(scheme == .dark ? 0.45 : 0.28), radius: 14, x: 0, y: 7)
+                        }
+                    }
+                    .buttonStyle(FleetPressStyle())
+                    .disabled(resolved == nil)
+                }
+
+                if hasSSH {
+                    ZStack(alignment: .topTrailing) {
+                        Button {
+                            launchSSH(machine, host: resolved?.host)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 14) {
+                                HStack {
+                                    Image(systemName: "apple.terminal.fill")
+                                        .font(.system(size: 21, weight: .semibold))
+                                        .foregroundStyle(Color(hex: "#8CE89A")!)
+                                        .frame(width: 40, height: 40)
+                                        .background(Color(hex: "#8CE89A")!.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    Spacer()
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("SSH Terminal")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    Text(machine.sshClient == .automatic ? "Port \(String(machine.sshPort))" : machine.sshClient.title)
+                                        .font(.caption.weight(.medium).monospacedDigit())
+                                        .foregroundStyle(Color.white.opacity(0.68))
+                                }
+                            }
+                            .padding(16)
+                            .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
+                            .background {
+                                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color(hex: "#252D2C")!, Color(hex: "#101415")!],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                            .strokeBorder(
+                                                LinearGradient(
+                                                    colors: [Color(hex: "#8CE89A")!.opacity(0.32), Color.white.opacity(0.06)],
+                                                    startPoint: .top,
+                                                    endPoint: .bottom
+                                                ),
+                                                lineWidth: 1
+                                            )
+                                    )
+                                    .shadow(color: .black.opacity(scheme == .dark ? 0.50 : 0.22), radius: 14, x: 0, y: 7)
+                            }
+                        }
+                        .buttonStyle(FleetPressStyle())
+                        .disabled(resolved == nil)
+
+                        if let host = resolved?.host {
+                            Button {
+                                let cmd = machine.sshCommand(host: host)
+                                UIPasteboard.general.string = cmd
+                                hapticCount += 1
+                                showBanner("Copied: \(cmd)", isError: false)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                    .frame(width: 32, height: 32)
+                                    .background(Color.white.opacity(0.12), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(12)
+                            .accessibilityLabel("Copy SSH command")
                         }
                     }
                 }
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 18)
+            }
+        }
+    }
+
+    // MARK: Web Console & Wake-on-LAN Ignition
+
+    @ViewBuilder
+    private func secondaryActions(
+        machine: MachineConnection,
+        resolved: (host: String, route: ActiveRoute, latencyMs: Int?)?
+    ) -> some View {
+        let webURL = resolved.flatMap { machine.webURL(host: $0.host) }
+        if webURL != nil || machine.hasValidMAC {
+            VStack(spacing: 10) {
+                if let webURL {
+                    Button {
+                        openURL(webURL)
+                        hapticCount += 1
+                    } label: {
+                        FleetLiquidSurface(cornerRadius: 18, interactive: true) {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(LinearGradient(colors: [Color(hex: "#58A866")!, Color(hex: "#2E6637")!], startPoint: .top, endPoint: .bottom))
+                                    Image(systemName: "globe")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                }
+                                .frame(width: 36, height: 36)
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Web Console")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(Theme.ink)
+                                    Text(webURL.absoluteString)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(Theme.muted)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer()
+
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Theme.accent)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                        }
+                    }
+                    .buttonStyle(FleetPressStyle())
+                }
+
+                if machine.hasValidMAC {
+                    let waking = fleet.wakingIDs.contains(machine.id)
+                    Button {
+                        Task { await sendWake(machine) }
+                    } label: {
+                        FleetLiquidSurface(
+                            cornerRadius: 18,
+                            interactive: true,
+                            accentStroke: Theme.warn.opacity(0.45)
+                        ) {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(LinearGradient(colors: [Color(hex: "#F5AE3D")!, Color(hex: "#C97512")!], startPoint: .top, endPoint: .bottom))
+                                    Image(systemName: "bolt.fill")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(.white)
+                                }
+                                .frame(width: 36, height: 36)
+                                .shadow(color: Theme.warn.opacity(0.45), radius: 6, x: 0, y: 2)
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Wake-on-LAN Ignition")
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(Theme.ink)
+                                    Text(machine.trimmedMAC)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(Theme.muted)
+                                }
+
+                                Spacer()
+
+                                if waking {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Text("WAKE")
+                                        .font(.caption2.weight(.heavy))
+                                        .tracking(0.6)
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 11)
+                                        .frame(height: 26)
+                                        .background(Theme.warn, in: Capsule())
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                        }
+                    }
+                    .buttonStyle(FleetPressStyle())
+                    .disabled(waking)
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(minHeight: 50)
+        }
+    }
+
+    // MARK: Dual-Path Route Matrix
+
+    private func routeMatrix(
+        machine: MachineConnection,
+        resolved: (host: String, route: ActiveRoute, latencyMs: Int?)?
+    ) -> some View {
+        FleetLiquidSurface(cornerRadius: 22) {
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Text("ROUTE")
+                        .font(.caption2.weight(.bold))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.muted)
+                    Spacer()
+                    if machine.routePolicy.isAutomatic {
+                        Button {
+                            withAnimation(.snappy(duration: 0.22)) {
+                                let next: RoutePolicy = machine.routePolicy == .autoTailscaleFirst ? .autoLocalFirst : .autoTailscaleFirst
+                                fleet.setRoutePolicy(machine.id, policy: next)
+                            }
+                            hapticCount += 1
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(machine.routePolicy == .autoLocalFirst ? "Local first" : "Tailscale first")
+                                    .font(.caption2.weight(.bold))
+                                Image(systemName: "arrow.left.arrow.right")
+                                    .font(.system(size: 9, weight: .bold))
+                            }
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 9)
+                            .frame(height: 22)
+                            .background(Theme.accentWash, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // 3-way glass mode picker (Auto | Tailscale | Local)
+                HStack(spacing: 4) {
+                    routeModePill("Auto", icon: "arrow.triangle.branch", selected: machine.routePolicy.isAutomatic) {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            if !machine.routePolicy.isAutomatic {
+                                fleet.setRoutePolicy(machine.id, policy: .autoTailscaleFirst)
+                            }
+                        }
+                        hapticCount += 1
+                    }
+                    routeModePill("Tailscale", icon: "point.3.connected.trianglepath.dotted", selected: machine.routePolicy == .tailscale) {
+                        guard !machine.trimmedTailscale.isEmpty else { onEdit(machine); return }
+                        withAnimation(.snappy(duration: 0.22)) { fleet.setRoutePolicy(machine.id, policy: .tailscale) }
+                        hapticCount += 1
+                    }
+                    routeModePill("Local", icon: "wifi", selected: machine.routePolicy == .local) {
+                        guard !machine.trimmedLocal.isEmpty else { onEdit(machine); return }
+                        withAnimation(.snappy(duration: 0.22)) { fleet.setRoutePolicy(machine.id, policy: .local) }
+                        hapticCount += 1
+                    }
+                }
+                .padding(3)
+                .background(
+                    scheme == .dark ? Color.black.opacity(0.28) : Color.black.opacity(0.05),
+                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                )
+
+                // Side-by-side live dual-path telemetry cards
+                HStack(spacing: 10) {
+                    endpointCard(
+                        title: "Tailscale",
+                        icon: "point.3.connected.trianglepath.dotted",
+                        host: machine.trimmedTailscale,
+                        probe: probe?.tailscale,
+                        isActive: resolved?.route == .tailscale
+                    ) {
+                        guard !machine.trimmedTailscale.isEmpty else { onEdit(machine); return }
+                        withAnimation(.snappy(duration: 0.22)) { fleet.setRoutePolicy(machine.id, policy: .tailscale) }
+                        hapticCount += 1
+                    }
+
+                    endpointCard(
+                        title: "Local",
+                        icon: "wifi",
+                        host: machine.trimmedLocal,
+                        probe: probe?.local,
+                        isActive: resolved?.route == .local
+                    ) {
+                        guard !machine.trimmedLocal.isEmpty else { onEdit(machine); return }
+                        withAnimation(.snappy(duration: 0.22)) { fleet.setRoutePolicy(machine.id, policy: .local) }
+                        hapticCount += 1
+                    }
+                }
+            }
+            .padding(14)
+        }
+    }
+
+    private func routeModePill(_ title: String, icon: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.caption2.weight(.bold))
+                Text(title)
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(selected ? Theme.ink : Theme.muted)
+            .frame(maxWidth: .infinity, minHeight: 32)
             .background {
                 if selected {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(scheme == .dark ? Theme.accentWash.opacity(0.95) : Color.white.opacity(0.92))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(scheme == .dark ? Theme.green.opacity(0.35) : Color.black.opacity(0.05), lineWidth: 1)
-                        )
-                        .shadow(color: .black.opacity(scheme == .dark ? 0.22 : 0.05), radius: 6, x: 0, y: 2)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
+                        .shadow(color: .black.opacity(scheme == .dark ? 0.25 : 0.07), radius: 4, x: 0, y: 1)
                 }
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+
+    private func endpointCard(
+        title: String,
+        icon: String,
+        host: String,
+        probe: EndpointProbe?,
+        isActive: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: icon)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(isActive ? Theme.green : Theme.muted)
+                    Text(title)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.ink)
+                    Spacer(minLength: 2)
+                    if isActive {
+                        Text("LIVE")
+                            .font(.system(size: 8.5, weight: .heavy))
+                            .tracking(0.5)
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 5)
+                            .frame(height: 16)
+                            .background(Theme.accentWash, in: Capsule())
+                    }
+                }
+
+                Text(host.isEmpty ? "Tap to add" : host)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(host.isEmpty ? Theme.faint : Theme.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                HStack(spacing: 5) {
+                    SignalBars(latencyMs: probe?.latencyMs, checking: probe == .checking)
+                    switch probe {
+                    case .reachable(let ms):
+                        Text("\(ms)ms")
+                            .font(.caption2.weight(.bold).monospacedDigit())
+                            .foregroundStyle(Theme.accent)
+                    case .checking:
+                        Text("Checking…")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.warn)
+                    case .unreachable:
+                        Text("Offline")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.faint)
+                    default:
+                        Text(host.isEmpty ? "Unset" : "Ready")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.faint)
+                    }
+                }
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(
+                        isActive
+                            ? (scheme == .dark ? Theme.accentWash.opacity(0.65) : Color.white.opacity(0.82))
+                            : (scheme == .dark ? Color.white.opacity(0.05) : Color.white.opacity(0.42))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(
+                                isActive ? Theme.green.opacity(0.65) : Theme.line.opacity(0.55),
+                                lineWidth: isActive ? 1.25 : 1
+                            )
+                    )
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func utilityPill(icon: String, title: String, accent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            FleetLiquidSurface(cornerRadius: 16, interactive: true) {
+                HStack(spacing: 5) {
+                    Image(systemName: icon)
+                        .font(.caption2.weight(.bold))
+                    Text(title)
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(accent ? Theme.accent : Theme.muted)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func statusCapsule(resolved: (host: String, route: ActiveRoute, latencyMs: Int?)?, probe: MachineProbe?) -> some View {
+        if let resolved, let ms = resolved.latencyMs {
+            FleetLiquidSurface(cornerRadius: 16, accentStroke: Theme.green.opacity(0.45)) {
+                HStack(spacing: 7) {
+                    PulsingBeacon(color: Theme.green, active: true)
+                    Text("ONLINE · \(resolved.route.title.uppercased()) · \(ms)ms")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Theme.accent)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+            }
+        } else if probe?.isChecking == true {
+            FleetLiquidSurface(cornerRadius: 16) {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("PROBING ROUTES…")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Theme.warn)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+            }
+        } else if let resolved {
+            FleetLiquidSurface(cornerRadius: 16) {
+                HStack(spacing: 6) {
+                    Image(systemName: resolved.route.systemImage)
+                        .font(.caption2.weight(.bold))
+                    Text(resolved.host)
+                        .font(.caption.monospaced())
+                }
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+            }
+        } else {
+            FleetLiquidSurface(cornerRadius: 16) {
+                Text("Add Local or Tailscale host")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+            }
+        }
     }
 
     private func screenClientCaption(_ machine: MachineConnection) -> String {
@@ -1253,10 +1594,9 @@ struct MachineEditorSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    // Live hardware preview banner
-                    FleetGlassCard(cornerRadius: 20) {
+                    FleetLiquidSurface(cornerRadius: 22) {
                         HStack(spacing: 16) {
-                            FleetHardwareImage(kind: draft.kind, height: 68)
+                            FleetHardwareStage(kind: draft.kind, height: 68)
                                 .frame(width: 96)
                                 .id(draft.kind)
                                 .transition(.opacity.combined(with: .scale(scale: 0.94)))

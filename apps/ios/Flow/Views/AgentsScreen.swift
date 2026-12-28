@@ -115,6 +115,7 @@ struct AgentsScreen: View {
             .background(Theme.bg)
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(model.agentsMode == .fleet ? .hidden : .automatic, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if sizeClass != .regular { switcherBar }
             }
@@ -127,8 +128,13 @@ struct AgentsScreen: View {
                     await store.refresh(api)
                     open = store.machines.first?.agents.first(where: { $0.state == .working })
                 }
-                if UserDefaults.standard.bool(forKey: "openMachine"), let first = fleet.machines.first {
-                    selectedMachineID = first.id
+                if UserDefaults.standard.bool(forKey: "openMachine") {
+                    let idx = UserDefaults.standard.integer(forKey: "openMachineIndex")
+                    if fleet.machines.indices.contains(idx) {
+                        selectedMachineID = fleet.machines[idx].id
+                    } else if let first = fleet.machines.first {
+                        selectedMachineID = first.id
+                    }
                 }
                 #endif
                 while !Task.isCancelled {
@@ -206,26 +212,81 @@ struct AgentsScreen: View {
     }
 
     private var switcherBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                FlowSegmented(
-                    options: AgentsViewMode.allCases,
-                    selection: modeBinding,
-                    title: \.title,
-                    count: { mode in
-                        switch mode {
-                        case .desks: store.loaded ? store.agents.count : nil
-                        case .fleet: fleet.machines.isEmpty ? nil : fleet.machines.count
-                        case .office, .yacht: nil
+        Group {
+            if model.agentsMode == .fleet {
+                fleetFloatingSwitcher
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        FlowSegmented(
+                            options: AgentsViewMode.allCases,
+                            selection: modeBinding,
+                            title: \.title,
+                            count: { mode in
+                                switch mode {
+                                case .desks: store.loaded ? store.agents.count : nil
+                                case .fleet: fleet.machines.isEmpty ? nil : fleet.machines.count
+                                case .office, .yacht: nil
+                                }
+                            }
+                        )
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                }
+                .background(Theme.bg)
+                .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+            }
+        }
+    }
+
+    private var fleetFloatingSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(AgentsViewMode.allCases) { mode in
+                let active = model.agentsMode == mode
+                Button {
+                    withAnimation(.snappy(duration: 0.22)) { model.agentsMode = mode }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(mode.title)
+                        if mode == .fleet && !fleet.machines.isEmpty {
+                            Text("\(fleet.machines.count)")
+                                .foregroundStyle(active ? Theme.accent : Theme.faint)
+                                .monospacedDigit()
+                        } else if mode == .desks && store.loaded && !store.agents.isEmpty {
+                            Text("\(store.agents.count)")
+                                .foregroundStyle(Theme.faint)
+                                .monospacedDigit()
                         }
                     }
-                )
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(active ? Theme.ink : Theme.muted)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background {
+                        if active {
+                            Capsule()
+                                .fill(Theme.surface.opacity(0.92))
+                                .shadow(color: .black.opacity(0.10), radius: 4, x: 0, y: 1)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
         }
-        .background(model.agentsMode == .fleet ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Theme.bg))
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line.opacity(model.agentsMode == .fleet ? 0.5 : 1)).frame(height: 1) }
+        .padding(4)
+        .background {
+            if #available(iOS 26.0, *) {
+                Capsule().fill(.clear).glassEffect(.regular, in: Capsule())
+            } else {
+                Capsule().fill(.ultraThinMaterial)
+                    .overlay(Capsule().strokeBorder(Theme.line.opacity(0.6), lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 
     @ToolbarContentBuilder
