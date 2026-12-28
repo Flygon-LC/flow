@@ -60,11 +60,12 @@ export function mount(opts){
     const z=e.target.closest('[data-afz]')?.dataset.afz;
     if(z){({out:()=>zoom(1/1.2),in:()=>zoom(1.2),reset:()=>zoom(1/view.z),fit,tidy})[z]?.();return}
     const b=e.target.closest('[data-af]');if(b){action(b.dataset.af,b);return}
-    if(ui.view==='fleet'&&fleet.handleViewClick(e))return;
+    if(ui.view==='fleet'&&fleet.handleViewClick(e,af().runners||[]))return;
     const a=e.target.closest('[data-agent]');if(a){select('agent',a.dataset.agent);return}
     const w=e.target.closest('[data-flow]');if(w){select('workflow',w.dataset.flow);return}
     if(e.target.closest('.af-scroll,.fl-scroll')&&!e.target.closest('button,a,input')&&selected)select(null);
   });
+  el.addEventListener('keydown',e=>{if(ui.view==='fleet')fleet.handleViewKey(e)});
   el.addEventListener('pointerdown',canvasDown);
   // A press outside the open job details (and outside the job rows, which switch them) closes them.
   document.addEventListener('pointerdown',e=>{if(jobPop&&!e.target.closest?.('.af-jpop,.af-tray [data-jid],.cm'))closeJob()},true);
@@ -632,6 +633,7 @@ function addWorkflow(first=selected?.type==='agent'?selected.id:''){
 const focusName=()=>requestAnimationFrame(()=>{const i=$('#af-name');i?.focus();i?.select()});
 async function removeSelected(){
   const x=sel();if(!x)return;
+  if(selected.type==='machine'){await fleet.confirmDelete(selected.id);return}
   if(linkOf(x)&&!linkOf(x).foreign){toast(`Only ${linkOf(x).ownerEmail||'its owner'} can delete it.`,true);return}
   if(selected.type==='agent'){
     const reps=reportsOf(af(),x.id).length,flows=workflowsFor(af(),x.id).length;
@@ -644,7 +646,7 @@ async function removeSelected(){
   }
 }
 async function copyBrief(){
-  const x=sel();if(!x)return;
+  const x=sel();if(!x||selected.type==='machine')return;
   const text=selected.type==='agent'?agentBrief(db(),x.id):workflowBrief(db(),x.id);
   try{await navigator.clipboard.writeText(text);toast('Brief copied as Markdown')}catch{toast('Could not copy: the browser blocked clipboard access',true)}
 }
@@ -1147,6 +1149,7 @@ export function renderInspector(pane){
   pane.innerHTML=selected.type==='agent'?agentHtml(x):selected.type==='workflow'?workflowHtml(x):fleet.renderInspectorHtml(x.id,{runners:af().runners||[]});
   if(selected.type!=='machine')lockShared(pane,x);
   pane.scrollTop=top;
+  if(selected.type==='machine')fleet.afterInspectorRender(pane);
   const f=keep&&document.getElementById(keep.id);
   if(f){f.focus({preventScroll:true});try{if(keep.s!=null)f.setSelectionRange(keep.s,keep.e)}catch{}}
   // The field is gone or on a tab this kind lacks: stay in the panel, never drop to the page.
@@ -1265,6 +1268,7 @@ function stepSelection(by){
 }
 const stepKey=e=>matches(e,'agentflow.nextAgent')?1:matches(e,'agentflow.prevAgent')?-1:0;
 export function inspectorKey(e){
+  if(selected?.type==='machine'){fleet.handleInspectorKey(e,selected.id);return}
   const by=stepKey(e),typing=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable;
   // A shortcut rebound to a bare letter must not take that letter from a text field.
   if(by&&(!typing||e.altKey||e.ctrlKey||e.metaKey)){if(stepSelection(by)){e.preventDefault();e.stopPropagation()}return}
@@ -1282,7 +1286,7 @@ export function inspectorKey(e){
   if(m){e.preventDefault();addTo(m[1])}else if(e.target.tagName==='INPUT')e.preventDefault();
 }
 export function key(e){
-  if(e.key==='Escape'){if(menuOpen())return;if(closeJob())return;if(selected)select(null);return}
+  if(e.key==='Escape'){if(menuOpen())return;if(closeJob())return;if(selected){if(selected.type==='machine'){fleet.closeSelected(selected.id);return}select(null)}return}
   if(stepKey(e)&&selected){if(stepSelection(stepKey(e)))e.preventDefault();return}
   if(matches(e,'agentflow.delete')&&sel()){e.preventDefault();removeSelected();return}
   if(matches(e,'agentflow.addAgent')){e.preventDefault();addAgent()}

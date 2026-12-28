@@ -4,6 +4,9 @@ import {
   newMachine,
   draftFromName,
   parseMAC,
+  cleanHost,
+  isValidHost,
+  classifyHost,
   resolveEndpoint,
   screenShareURL,
   buildRdpFile,
@@ -40,6 +43,17 @@ test('parseMAC accepts colon, dash, and bare hex formats', () => {
   assert.equal(parseMAC('00-00-5E-00-53-01'), '00:00:5E:00:53:01');
   assert.equal(parseMAC('00005e005301'), '00:00:5E:00:53:01');
   assert.equal(parseMAC('not-a-mac'), null);
+});
+
+test('cleanHost, isValidHost, and classifyHost auto-detect Tailscale vs Local cleanly', () => {
+  assert.equal(cleanHost('https://studio.ts.net/foo'), 'studio.ts.net');
+  assert.equal(isValidHost('studio.ts.net'), true);
+  assert.equal(isValidHost('http://bad host/'), false);
+  assert.equal(classifyHost('studio.tailnet.ts.net'), 'tailscale');
+  assert.equal(classifyHost('100.88.12.5'), 'tailscale');
+  assert.equal(classifyHost('192.168.1.42'), 'local');
+  assert.equal(classifyHost('macbook.local'), 'local');
+  assert.equal(classifyHost('studio'), 'ambiguous');
 });
 
 test('resolveEndpoint honors routePolicy and falls back to reachable endpoint', () => {

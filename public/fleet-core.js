@@ -64,6 +64,42 @@ export function parseMAC(raw) {
   return hex.match(/.{2}/g).join(':');
 }
 
+// Cleans pasted addresses ("https://studio.ts.example/" -> "studio.ts.example") and rejects whitespace.
+export function cleanHost(raw) {
+  let s = String(raw ?? '').trim();
+  if (!s) return '';
+  s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  s = s.replace(/\/.*$/, '');
+  return s.slice(0, 200);
+}
+
+export function isValidHost(raw) {
+  const s = cleanHost(raw);
+  if (!s) return false;
+  if (/\s/.test(s)) return false;
+  // Disallow stray credentials or illegal URL host chars
+  if (/[@?#\\]/.test(s)) return false;
+  return true;
+}
+
+// Auto-detects Tailscale addresses (*.ts.net, CGNAT 100.64.0.0/10) vs explicit local addresses
+// (IPv4, *.local, localhost). Short bare hostnames without dots return 'ambiguous' so the UI lets
+// users confirm Local vs Tailscale MagicDNS cleanly.
+export function classifyHost(raw) {
+  const s = cleanHost(raw).toLowerCase();
+  if (!s) return null;
+  if (s.endsWith('.ts.net')) return 'tailscale';
+  const m = /^100\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (m) {
+    const second = Number(m[1]);
+    if (second >= 64 && second <= 127) return 'tailscale';
+  }
+  if (s === 'localhost' || s.endsWith('.local') || /^\d{1,3}(\.\d{1,3}){3}$/.test(s) || s.includes(':')) {
+    return 'local';
+  }
+  return s.includes('.') ? 'local' : 'ambiguous';
+}
+
 function cleanLinks(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
