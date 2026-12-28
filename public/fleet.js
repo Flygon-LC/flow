@@ -363,9 +363,9 @@ export function renderView({ query = '', runners = [], selectedId = null } = {})
       ? `<button type="button" class="fl-qconn" data-fl-quick="${esc(m.id)}" title="Connect to ${esc(m.name)}">${quickConnectLabel}</button>`
       : (protoSummary(m) ? `<span class="fl-proto">${esc(protoSummary(m))}</span>` : '');
 
-    // Avoid repeating "Tailscale"/"Local" at top & bottom, or repeating the machine's own name.
+    // Avoid repeating "Tailscale"/"Local" at top & bottom, or duplicating protocol/name.
     const footLeft = !configured
-      ? (protoSummary(m) || 'Not set up')
+      ? 'Not set up'
       : hasBoth
         ? routeMeta(m.routePolicy).badge
         : (protoSummary(m) || meta.title);
@@ -1484,6 +1484,12 @@ export function handleInspectorInput(e, id) {
           hint.className = 'fl-host-hint ok';
           hint.textContent = cls === 'tailscale' ? 'Detected: Tailscale' : 'Detected: Local network';
         }
+      } else if (setupRouteChoice.has(m.id)) {
+        const picked = setupRouteChoice.get(m.id);
+        if (hint) {
+          hint.className = 'fl-host-hint ok';
+          hint.textContent = picked === 'tailscale' ? 'Will save as: Tailscale' : 'Will save as: Local network';
+        }
       } else {
         if (hint) {
           hint.className = 'fl-host-hint';
@@ -1511,7 +1517,15 @@ export function handleInspectorInput(e, id) {
 
   const field = INPUT_MAP[t.id];
   if (!field) return false;
-  m[field] = (field === 'tailscaleHost' || field === 'localHost') ? cleanHost(t.value) : t.value;
+  if (field === 'tailscaleHost' || field === 'localHost') {
+    const cleaned = cleanHost(t.value);
+    if (cleaned && !isValidHost(t.value)) return true;
+    m[field] = cleaned;
+    saveMachines();
+    syncCardDOM(m);
+    return true;
+  }
+  m[field] = t.value;
   saveMachines();
   syncCardDOM(m);
   return true;
@@ -1541,6 +1555,7 @@ function commitDetailHostOrMac(m, t) {
     const cleaned = cleanHost(t.value);
     if (cleaned && !isValidHost(t.value)) {
       showToast('Host address cannot contain spaces or special characters.', true);
+      t.focus();
       return;
     }
     m[field] = cleaned;
