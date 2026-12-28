@@ -224,8 +224,8 @@ struct AgentsScreen: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
         }
-        .background(Theme.bg)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .background(model.agentsMode == .fleet ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(Theme.bg))
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line.opacity(model.agentsMode == .fleet ? 0.5 : 1)).frame(height: 1) }
     }
 
     @ToolbarContentBuilder

@@ -34,6 +34,18 @@ enum MachineKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    var imageAssetName: String {
+        switch self {
+        case .macBook: "FleetMacBook"
+        case .macStudio: "FleetMacStudio"
+        case .macMini: "FleetMacMini"
+        case .imac: "FleetIMac"
+        case .windowsPC: "FleetWindowsPC"
+        case .linuxServer: "FleetLinuxServer"
+        case .nas: "FleetNAS"
+        }
+    }
+
     var defaultScreenProtocol: ScreenProtocol {
         switch self {
         case .macBook, .macStudio, .macMini, .imac: .vnc
