@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Flow — Mind maps, timelines, DevOps boards &amp; AI agents</title>
+  <meta name="description" content="Flow by Flygon LC combines mind maps, project timelines, DevOps boards, AgentFlow org charts, and a live virtual office in one workspace. Start free or unlock higher usage with OnePass.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="canonical" href="https://flow.flygonlc.com/">
+  <link rel="stylesheet" href="/flygon-styles.css">
+  <link rel="stylesheet" href="/landing.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="fl-top">
+    <div class="fl-wrap fl-top-in">
+      <a class="fl-brand" href="/" aria-label="Flow home">
+        <svg class="fl-mark" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2.5 21.5 12 12 21.5 2.5 12Z" fill="var(--flygon-green)" fill-opacity=".2" stroke="var(--flygon-green)" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M12 6.8 17.2 12 12 17.2 6.8 12Z" stroke="var(--flygon-dark)" stroke-width="1.8" stroke-linejoin="round"/>
+        </svg>
+        <span class="fl-wordmark" data-instance-name>Flow</span>
+      </a>
+      <nav class="fl-nav" aria-label="Primary">
+        <a class="fl-nav-link" href="#plans">Plans</a>
+        <a class="fl-nav-link" href="https://flygonlc.com/flow-demo/" target="_blank" rel="noopener">Live demo</a>
+        <a class="fl-btn fl-btn-login" href="/login" data-login-btn>Log in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="fl-hero">
+      <div class="fl-wrap fl-hero-in">
+        <p class="fl-eyebrow">Flow by Flygon LC</p>
+        <h1>One graph for your mind maps, timelines, boards, and AI agents.</h1>
+        <p class="fl-lead">Map organizations and projects visually, track work on a DevOps board, coordinate AI agents over MCP, and meet in a live virtual office — all synced in one workspace.</p>
+        <div class="fl-hero-cta">
+          <a class="fl-btn fl-btn-primary" href="/login" data-start-btn>Get started free</a>
+          <a class="fl-btn fl-btn-secondary" href="https://flygonlc.com/flow-demo/" target="_blank" rel="noopener">Try live demo</a>
+        </div>
+        <p class="fl-hero-note">
+          Sign in or create an account with OneProfileID.
+          <a href="/login">Other ways to sign in</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/aribradshaw/flow" target="_blank" rel="noopener">Self-host open source</a>
+        </p>
+      </div>
+    </section>
+
+    <section class="fl-features" aria-label="What Flow includes">
+      <div class="fl-wrap">
+        <div class="fl-grid">
+          <article class="fl-card">
+            <h2>MindMap</h2>
+            <p>Organize entities, people, project areas, and notes on an infinite canvas that links straight to tasks and schedules.</p>
+          </article>
+          <article class="fl-card">
+            <h2>Timeline &amp; DevOps</h2>
+            <p>Switch between Gantt timelines, calendars, and card boards with estimates, UAT gates, and shared edits.</p>
+          </article>
+          <article class="fl-card">
+            <h2>AgentFlow</h2>
+            <p>Coordinate AI agents alongside teammates using the REST API, MCP server, CLI, and your own local runners.</p>
+          </article>
+          <article class="fl-card">
+            <h2>Virtual Office</h2>
+            <p>Walk through an isometric studio or 3D yacht to see live agent desks, team presence, and WebRTC voice rooms.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="plans" class="fl-plans" aria-labelledby="plans-title">
+      <div class="fl-wrap">
+        <div class="fl-plans-head">
+          <div>
+            <h2 id="plans-title">Simple plans with OnePass</h2>
+            <p class="fl-plans-sub">Start free on hosted Flow. Upgrade to OnePass anytime for larger workspaces, more environments, higher API limits, and relayed office voice — plus OnePass benefits across Flygon LC apps.</p>
+          </div>
+          <div class="fl-billing-toggle" role="group" aria-label="Billing interval">
+            <button type="button" data-interval="monthly" aria-pressed="true">Monthly</button>
+            <button type="button" data-interval="annual" aria-pressed="false">Annual <span class="fl-save">Save 17%</span></button>
+          </div>
+        </div>
+
+        <div class="fl-plan-grid" id="planGrid" aria-live="polite">
+          <!-- Populated from /api/onepass/catalog with sensible static fallback -->
+          <article class="fl-plan">
+            <div class="fl-plan-top">
+              <h3>Free</h3>
+              <p class="fl-price"><strong>$0</strong><span>/mo</span></p>
+            </div>
+            <p class="fl-plan-tag">Personal workspace to get started</p>
+            <ul class="fl-plan-list">
+              <li>2 environments · 5 MB total storage</li>
+              <li>1 MB &amp; 2,500 items per workspace</li>
+              <li>10 revisions · 5 cloud saves</li>
+              <li>2 API keys · 60 req/min</li>
+              <li>Direct P2P (STUN) office voice</li>
+            </ul>
+            <a class="fl-btn fl-btn-secondary fl-plan-cta" href="/login" data-start-btn>Start free</a>
+          </article>
+
+          <article class="fl-plan fl-plan-featured">
+            <div class="fl-plan-top">
+              <h3>OnePass Personal</h3>
+              <p class="fl-price"><strong>$10</strong><span>/mo</span></p>
+            </div>
+            <p class="fl-plan-tag">Everyday projects, API automation &amp; voice rooms</p>
+            <ul class="fl-plan-list">
+              <li>10 environments · 50 MB total storage</li>
+              <li>5 MB &amp; 25,000 items per workspace</li>
+              <li>50 revisions · 50 cloud saves</li>
+              <li>10 API keys · 180 req/min</li>
+              <li>Relayed TURN office voice · Instant public sharing</li>
+            </ul>
+            <a class="fl-btn fl-btn-primary fl-plan-cta" href="/login">Get OnePass Personal</a>
+          </article>
+
+          <article class="fl-plan">
+            <div class="fl-plan-top">
+              <h3>OnePass Plus</h3>
+              <p class="fl-price"><strong>$50</strong><span>/mo</span></p>
+            </div>
+            <p class="fl-plan-tag">Growing teams, deeper history &amp; busy boards</p>
+            <ul class="fl-plan-list">
+              <li>30 environments · 250 MB total storage</li>
+              <li>10 MB &amp; 75,000 items per workspace</li>
+              <li>150 revisions · 150 cloud saves</li>
+              <li>25 API keys · 360 req/min</li>
+              <li>Relayed TURN office voice · 25 invites/week</li>
+            </ul>
+            <a class="fl-btn fl-btn-secondary fl-plan-cta" href="/login">Get OnePass Plus</a>
+          </article>
+        </div>
+
+        <p class="fl-plans-foot">
+          Need more scale? <strong>OnePass Pro</strong> ($100/mo · 75 environments, 1 GB storage) and <strong>OnePass Max</strong> ($500/mo · 250 environments, 5 GB storage) are also available inside Flow.
+          Prefer to host it yourself? <a href="https://github.com/aribradshaw/flow" target="_blank" rel="noopener">Flow is open source on GitHub</a>.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="fl-footer">
+    <div class="fl-wrap fl-footer-in">
+      <span>Flow by <a href="https://flygonlc.com/" target="_blank" rel="noopener">Flygon LC</a></span>
+      <nav class="fl-footer-links" aria-label="Footer">
+        <a href="/docs">Docs</a>
+        <a href="https://github.com/aribradshaw/flow" target="_blank" rel="noopener">GitHub</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script type="module" src="/landing.js"></script>
+</body>
+</html>

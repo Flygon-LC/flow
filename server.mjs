@@ -129,9 +129,9 @@ function localList(){
 // File names: <time>_<owner tag>_<id>.json (older ones: <time>_<id>.json, counted as the owner's).
 // Each owner's saves are pruned on their own, so nobody's saves can push out anyone else's.
 const ownerTag=email=>isOwnerEmail(email)?'o':'u'+Buffer.from(String(email||'').toLowerCase()).toString('base64url').slice(0,40).replace(/_/g,'-');
-function writeLocal(s,owner){
+function writeLocal(s,owner,maxSaves=CAPS.maxSaves){
   mkdirSync(savesRoot,{recursive:true});
-  const tag=ownerTag(owner),keep=isOwnerEmail(owner)?KEEP_LOCAL:Math.min(KEEP_LOCAL,CAPS.maxSaves);
+  const tag=ownerTag(owner),keep=isOwnerEmail(owner)?KEEP_LOCAL:Math.min(KEEP_LOCAL,maxSaves);
   writeFileSync(`${savesRoot}/${s.at.replace(/[:.]/g,'-')}_${tag}_${s.id}.json`,JSON.stringify(s));
   const mine=f=>{const p=f.slice(0,-5).split('_');return p.length===3?p[1]===tag:tag==='o'};
   const files=readdirSync(savesRoot).filter(f=>f.endsWith('.json')&&mine(f)).sort();
@@ -168,17 +168,18 @@ async function saves(req,res){
         if(!validDb(data)){json(res,400,{error:'Invalid chart database'});return}
         if(core.parseOpenedEnv(data.environment?.id)){json(res,400,{error:'This environment is shared with you: its owner keeps its saves.'});return}
         const e0=envs.of(data);if(!canWrite(e0,user)){denied(res,e0,user);return}
-        const L=limitsOf(e0.unregistered?user.email:e0.ownerEmail),things=size(data),bytes=limitsMod.bytesOf(data);
+        const ownerEmail=e0.unregistered?user.email:e0.ownerEmail;
+        const L=await limitsOf(ownerEmail,sameEmail(ownerEmail,user.email)?user:null),things=size(data),bytes=limitsMod.bytesOf(data);
         if(things>L.maxItems){json(res,413,{error:`This workspace holds ${things.toLocaleString('en-US')} cards, nodes and items; a workspace holds up to ${L.maxItems.toLocaleString('en-US')}. Nothing was saved.`,code:'too_many_items'});return}
         if(bytes>L.maxWorkspaceBytes){json(res,413,{error:`This save is ${limitsMod.fmtBytes(bytes)}; a save holds up to ${limitsMod.fmtBytes(L.maxWorkspaceBytes)}. Nothing was saved.`,code:'workspace_too_large'});return}
         const e=envs.claim(data,user);stamp(data,e);data=stripLinked(data);
         const n=summary(data),s={id:randomUUID(),at:new Date().toISOString(),label:data.charts.map(c=>c.name).join(', ').slice(0,200),...n,data};
         let local=false,cloudOk=false,error='';
-        try{writeLocal(s,e.ownerEmail);local=true}catch(err){error='Local save failed'}
+        try{writeLocal(s,e.ownerEmail,L.maxSaves);local=true}catch(err){error='Local save failed'}
         try{const db=await cloud();if(db){
           await db.query('insert into flygon_flow_environments(id,name,owner_email,visibility,members) values($1,$2,$3,$4,$5) on conflict (id) do update set name=excluded.name,visibility=excluded.visibility',[e.id,e.name,e.ownerEmail,e.visibility,JSON.stringify(e.members)]);
           await db.query('insert into org_chart_studio_saves(id,saved_at,label,charts,items,data,env_id,env_owner,env_visibility) values($1,$2,$3,$4,$5,$6,$7,$8,$9)',[s.id,s.at,s.label,n.charts,n.items,data,e.id,e.ownerEmail,e.visibility]);cloudOk=true;
-          if(!isOwnerEmail(e.ownerEmail))await db.query('delete from org_chart_studio_saves where lower(env_owner)=lower($1) and id not in (select id from org_chart_studio_saves where lower(env_owner)=lower($1) order by saved_at desc limit $2)',[e.ownerEmail,CAPS.maxSaves])}else if(!VERIFY)error||='Cloud not configured'}
+          if(!isOwnerEmail(e.ownerEmail))await db.query('delete from org_chart_studio_saves where lower(env_owner)=lower($1) and id not in (select id from org_chart_studio_saves where lower(env_owner)=lower($1) order by saved_at desc limit $2)',[e.ownerEmail,L.maxSaves])}else if(!VERIFY)error||='Cloud not configured'}
         catch(err){error||='Cloud save failed: '+cloudError(err)}
         json(res,local||cloudOk?200:500,{id:s.id,at:s.at,local,cloud:cloudOk,env:envInfo(e),error});
       });
@@ -244,13 +245,36 @@ const rawWorkspaces=workspaceStore({dir:fileURLToPath(backupRoot),db:()=>cloud()
     catch(e){console.error('Workspace privacy refresh failed:',cloudError(e))}
     officeHistory?.cards(env,before,after);appPush?.saved(env,before,after,meta);
   }});
-const CAPS=auth.CAPS,isOwnerEmail=e=>sameEmail(e,auth.OWNER_EMAIL),limitsOf=email=>limitsMod.limitsFor(CAPS,{owner:isOwnerEmail(email)});
+const CAPS=auth.CAPS,isOwnerEmail=e=>sameEmail(e,auth.OWNER_EMAIL);
 const users=userStore({dir:fileURLToPath(backupRoot),db:()=>cloud()});
+const rates=limitsMod.rateStore({dir:fileURLToPath(backupRoot),db:()=>cloud()});
+const onePassMod=await import('./lib/onepass.mjs');
+const onePass=onePassMod.createOnePassService({
+  enabled:onePassMod.onePassEnabled(),
+  salesAllowed:onePassMod.onePassSalesAllowed(),
+  request:(path,opts)=>auth.opidRequest(path,opts),
+  billingLimit:id=>rates.take('onepass:billing:'+id,10,3600e3),
+});
+async function onePassLocalId(email,user=null){
+  const fromSession=user&&auth.localIdFor(user);
+  if(fromSession)return fromSession;
+  const u=await users.get(email).catch(()=>null);
+  if(u?.localId)return u.localId;
+  const inv=await invites.find(email).catch(()=>null);
+  if(inv?.claimedAt)return inv.localId;
+  return u?.opidId?auth.selfLocalId(u.opidId):'';
+}
+async function tierOf(email,user=null){
+  if(!onePass.enabled||isOwnerEmail(email))return null;
+  const lid=await onePassLocalId(email,user);
+  if(!lid)return 'free';
+  return (await onePass.lookup(lid)).tier;
+}
+const limitsOf=async(email,user=null)=>limitsMod.limitsFor(CAPS,{owner:isOwnerEmail(email),tier:await tierOf(email,user)});
 // Someone with no row yet who already owns data used Flow before people were recorded: not new.
 const accountOf=async email=>await users.get(email).catch(()=>null)||((await rawWorkspaces.owned(email)).length?{firstSeen:'1970-01-01T00:00:00.000Z'}:null);
 auth.useUsers(users,async email=>(await rawWorkspaces.owned(email)).length>0);
-const workspaces=limitsMod.cappedWorkspaces(rawWorkspaces,{caps:CAPS,isOwner:isOwnerEmail,accountOf,count:d=>size(d)});
-const rates=limitsMod.rateStore({dir:fileURLToPath(backupRoot),db:()=>cloud()});
+const workspaces=limitsMod.cappedWorkspaces(rawWorkspaces,{caps:CAPS,isOwner:isOwnerEmail,accountOf,tierOf,count:d=>size(d)});
 const accessRequests=accessRequestStore({dir:fileURLToPath(backupRoot),db:()=>cloud()});auth.useAccessRequests(accessRequests);
 const invites=inviteStore({dir:fileURLToPath(backupRoot),db:()=>cloud()});
 auth.useInvites(invites);
@@ -1085,7 +1109,7 @@ async function invitesApi(req,res){
   const user=tok||await requireUser(req,res);if(!user)return true;
   // Any member may invite friends: the owner without limit, others FLOW_MEMBER_INVITES_PER_WEEK in a
   // rolling week. Members see and manage only the invites they sent.
-  const isOwner=isOwnerEmail(user.email),L=limitsOf(user.email),quotaKey='invite:m:'+user.email.toLowerCase();
+  const isOwner=isOwnerEmail(user.email),L=await limitsOf(user.email,user),quotaKey='invite:m:'+user.email.toLowerCase();
   const quota=async()=>isOwner?null:{limit:L.invitesPerWeek,used:await rates.count(quotaKey,WEEK)};
   const mine=async()=>(await invites.list()).filter(i=>isOwner||sameEmail(i.invitedBy,user.email));
   if(req.method==='GET'){json(res,200,{invites:await mine(),quota:await quota(),...(isOwner?{requests:await accessRequests.list()}:{})});return true}
@@ -1309,8 +1333,9 @@ const {mcpHandler}=await import('./lib/mcp.mjs');
 // a database error fails closed.
 const apiKeys=apiKeyStore({dir:fileURLToPath(backupRoot),db:()=>cloud(),mode:auth.mode==='opid'&&!VERIFY?'live':'test'});
 const keyEnvs=async u=>[...new Set([...(await workspaces.owned(u.email)).map(w=>w.envId),...(sameEmail(u.email,auth.OWNER_EMAIL)?[DEFAULT_ENV.id]:[])])];
-const keysApi=apiKeyRoutes({userFor:auth.userFor,store:apiKeys,readJson,trusted,envsFor:keyEnvs,maxKeys:u=>limitsOf(u.email).maxApiKeys});
-const apiLimit=memoryRateLimit({perMinute:120}),baseEnvCheck=envCheckFor(workspaces);
+const keysApi=apiKeyRoutes({userFor:auth.userFor,store:apiKeys,readJson,trusted,envsFor:keyEnvs,maxKeys:async u=>(await limitsOf(u.email,u)).maxApiKeys});
+const apiLimit=memoryRateLimit({perMinute:120,limitFor:async({user})=>((await limitsOf(user.email,user)).apiPerMinute)});
+const baseEnvCheck=envCheckFor(workspaces);
 // The store the API works on: each environment's own data (edges to linked copies it cannot see left
 // out), and for a key, only the environments it is for. In the caller's own environments it also holds
 // the linked copies of the shares placed there, as the app shows them, and a write sends their changes
@@ -1564,7 +1589,7 @@ async function officeApi(req,res){
     try{await officeHub.connect(envId,user,access,req,res)}catch(e){console.error('office stream failed',cloudError(e));if(!res.headersSent)json(res,500,{error:'Could not open the office'});else res.end()}
     return true;
   }
-  if(what==='rtc'&&req.method==='GET'){res.setHeader('Cache-Control','no-store');json(res,200,await officeIce.get(user));return true}
+  if(what==='rtc'&&req.method==='GET'){const L=await limitsOf(user.email,user);res.setHeader('Cache-Control','no-store');json(res,200,await officeIce.get(user,{allowTurn:L.turnVoice!==false}));return true}
   if(req.method!=='POST'){res.writeHead(405,{Allow:what==='rtc'?'GET, POST':'POST'});res.end();return true}
   readJson(req,res,async b=>{
     try{
@@ -1720,6 +1745,78 @@ async function prefs(req,res){
   res.writeHead(405);res.end();return true;
 }
 
+// ---------- OnePass membership & billing (/api/onepass/catalog, /api/billing/onepass) ----------
+const TERMS_URL=/^https?:\/\/[^\s]+$/.test(process.env.FLOW_TERMS_URL||'')?process.env.FLOW_TERMS_URL:'https://flygonlc.com/terms';
+const PRIVACY_URL=/^https?:\/\/[^\s]+$/.test(process.env.FLOW_PRIVACY_URL||'')?process.env.FLOW_PRIVACY_URL:'https://flygonlc.com/privacy';
+async function billingApi(req,res){
+  const u=new URL(req.url,'http://x');
+  if(u.pathname==='/api/onepass/catalog'){
+    if(req.method!=='GET'){res.writeHead(405,{Allow:'GET'});res.end();return true}
+    const cat=await onePass.catalog();
+    json(res,200,{...cat,mode:auth.mode,openSignup:auth.OPEN_SIGNUP,sso:auth.hasSso(),device:auth.hasDevice(),accountUrl:auth.mode==='opid'?auth.ACCOUNT_URL:''});
+    return true;
+  }
+  if(u.pathname!=='/api/billing/onepass')return false;
+  if(!trusted(req)||req.headers.authorization){res.writeHead(403);res.end();return true}
+  const user=await requireUser(req,res);if(!user)return true;
+  if(user.token||user.key){json(res,403,{error:'Manage your plan from Settings while signed in'});return true}
+  if(req.method==='GET'){
+    const fresh=u.searchParams.get('fresh')==='1';
+    const isOwner=isOwnerEmail(user.email);
+    const lid=auth.mode==='opid'?await onePassLocalId(user.email,user):'';
+    const lookup=onePass.enabled&&!isOwner?await onePass.lookup(lid,{fresh}):{ok:true,tier:isOwner?'owner':'free',endsAt:null,hasBilling:false};
+    const tier=isOwner?'owner':(onePass.enabled?lookup.tier:null);
+    const limits=limitsMod.limitsFor(CAPS,{owner:isOwner,tier:isOwner?null:tier});
+    const [owned,bytesByEnv,keys,cat]=await Promise.all([
+      rawWorkspaces.owned(user.email).catch(()=>[]),
+      rawWorkspaces.bytesOwned(user.email).catch(()=>({})),
+      apiKeys.activeCount(user.email).catch(()=>0),
+      onePass.catalog(),
+    ]);
+    const userBytes=Object.values(bytesByEnv).reduce((s,x)=>s+x,0);
+    const finite=v=>Number.isFinite(v)?v:null;
+    json(res,200,{
+      mode:auth.mode,
+      account:user.id,
+      owner:isOwner,
+      enabled:onePass.enabled,
+      tier:isOwner?'owner':(onePass.enabled?lookup.tier:'standard'),
+      tierName:isOwner?'Owner':(onePass.enabled?(onePassMod.onePassTier(lookup.tier)?.name||'Free'):'Standard'),
+      lookupOk:isOwner||!onePass.enabled||lookup.ok,
+      endsAt:isOwner?null:lookup.endsAt,
+      hasBilling:lookup.hasBilling===true,
+      accountUrl:auth.mode==='opid'?auth.ACCOUNT_URL:'',
+      usage:{environments:owned.length,userBytes,apiKeys:keys},
+      limits:{
+        maxEnvironments:finite(limits.maxEnvironments),
+        maxWorkspaceBytes:finite(limits.maxWorkspaceBytes),
+        maxUserBytes:finite(limits.maxUserBytes),
+        historyKeep:finite(limits.historyKeep),
+        maxSaves:finite(limits.maxSaves),
+        maxApiKeys:finite(limits.maxApiKeys),
+        maxItems:finite(limits.maxItems),
+        apiPerMinute:finite(limits.apiPerMinute),
+        invitesPerWeek:finite(limits.invitesPerWeek),
+        publicAfterDays:finite(limits.publicAfterDays),
+        turnVoice:limits.turnVoice!==false,
+      },
+      catalog:cat,
+    });
+    return true;
+  }
+  if(req.method==='POST'){
+    readJson(req,res,async b=>{
+      const lid=await onePassLocalId(user.email,user);
+      const out=await onePass.billing({req,user,localId:lid,input:b});
+      const hdrs={'Content-Type':'application/json','Cache-Control':'no-store'};
+      if(out.cookies?.length)hdrs['Set-Cookie']=auth.outCookies(out.cookies,res);
+      res.writeHead(out.status,hdrs);res.end(JSON.stringify(out.body));
+    });
+    return true;
+  }
+  res.writeHead(405,{Allow:'GET, POST'});res.end();return true;
+}
+
 // @flygon/styles (dist/themes.css): Flygon's brand colors on :root plus its themes. index.html and the docs link it.
 const FLYGON_STYLES_PATH='/flygon-styles.css',flygonStylesFile=fileURLToPath(import.meta.resolve('@flygon/styles/themes.css'));
 // Static files: any existing file under public/ (so new modules need no restart). The decoded path
@@ -1751,13 +1848,20 @@ async function handleRequest(req,res){
   // API clients (keys, CLI, MCP) have no page origin: these two authenticate with Bearer keys themselves.
   if(await apiV1Route(req,res)||await mcpRoute(req,res)||await appApi(req,res))return;
   if(req.url.startsWith('/api/auth/')){if(!trusted(req)){res.writeHead(403);res.end();return}if(await auth.handle(req,res,readJson))return}
-  if(await backup(req,res)||await saves(req,res)||await inbox(req,res)||await prefs(req,res)||await workspace(req,res)||await opidApi(req,res)||await chatApi(req,res)||await environments(req,res)||await invitesApi(req,res)||await membersApi(req,res)||await sharesApi(req,res)||await keysApi(req,res)||await officeApi(req,res)||await avatarApi(req,res)||await devlogPage(req,res))return;
+  if(await billingApi(req,res)||await backup(req,res)||await saves(req,res)||await inbox(req,res)||await prefs(req,res)||await workspace(req,res)||await opidApi(req,res)||await chatApi(req,res)||await environments(req,res)||await invitesApi(req,res)||await membersApi(req,res)||await sharesApi(req,res)||await keysApi(req,res)||await officeApi(req,res)||await avatarApi(req,res)||await devlogPage(req,res))return;
   // Generated docs (tools/docs.mjs): /docs opens the index; /skill.md is the agent skill. Public, no workspace data.
   const bare=req.url?.split('?')[0];
   if(bare==='/docs'||bare==='/docs/'){res.writeHead(302,{Location:'/docs/index.html'});res.end();return}
+  if(bare==='/terms'||bare==='/terms/'){res.writeHead(302,{Location:TERMS_URL,'Cache-Control':'no-store'});res.end();return}
+  if(bare==='/privacy'||bare==='/privacy/'){res.writeHead(302,{Location:PRIVACY_URL,'Cache-Control':'no-store'});res.end();return}
   // Flygon brand colors and themes from the @flygon/styles package, served as installed (not copied into public/).
   if(bare===FLYGON_STYLES_PATH&&(req.method==='GET'||req.method==='HEAD')){try{const b=readFileSync(flygonStylesFile);res.writeHead(200,{'Content-Type':'text/css; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:b)}catch{res.writeHead(500);res.end('Unable to load file')}return}
   if(bare==='/skill.md'&&req.method==='GET'){try{const b=readFileSync(new URL('./skills/flygon-flow/SKILL.md',import.meta.url));res.writeHead(200,{'Content-Type':'text/markdown; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(b)}catch{res.writeHead(404);res.end()}return}
+  // /login opens the app shell (which prompts for OneProfileID sign-in, phone QR, or password when signed out).
+  if((bare==='/login'||bare==='/login/')&&(req.method==='GET'||req.method==='HEAD')){
+    try{const b=readFileSync(join(root,'index.html'));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:b)}catch{res.writeHead(500);res.end('Unable to load file')}
+    return;
+  }
   // /join?invite=<token>&email=<address> (an invite link): the token goes in an httpOnly cookie for the
   // sign-in that follows, and the page opens on the join screen (public/account.js).
   if(bare==='/join'&&(req.method==='GET'||req.method==='HEAD')){
@@ -1765,6 +1869,19 @@ async function handleRequest(req,res){
     if(/^[A-Za-z0-9_-]{16,200}$/.test(t)&&validEmail(e))res.setHeader('Set-Cookie',auth.outCookies([auth.inviteCookie(t,e.trim().toLowerCase())],res));
     try{const b=readFileSync(join(root,'index.html'));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(req.method==='HEAD'?undefined:b)}catch{res.writeHead(500);res.end('Unable to load file')}
     return;
+  }
+  // Hosted mode: signed-out visitors on / see the simple Flow marketing page with a top-right Login button.
+  // SSO callbacks (?signin=...), Saguaro kiosks (?saguaro=1 / Saguaro UA), and signed-in users open the app.
+  if(bare==='/'&&auth.mode==='opid'&&(req.method==='GET'||req.method==='HEAD')){
+    const q=new URL(req.url,'http://x').searchParams;
+    const forceApp=q.has('signin')||q.get('saguaro')==='1'||/Saguaro/i.test(String(req.headers['user-agent']||''));
+    if(!forceApp){
+      const signedIn=await auth.userFor(req,{touch:false}).catch(()=>null);
+      if(!signedIn){
+        try{const b=readFileSync(join(root,'landing.html'));res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(req.method==='HEAD'?undefined:b)}catch{res.writeHead(500);res.end('Unable to load file')}
+        return;
+      }
+    }
   }
   let file;try{file=resolveStatic(decodeURIComponent(req.url?.split('?')[0]||'/'))}catch{file=null}
   if(!file||(req.method!=='GET'&&req.method!=='HEAD')){res.writeHead(404);res.end('Not found');return;}

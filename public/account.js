@@ -25,6 +25,7 @@ import {sharingPane,openShareDialog,api as shareApi} from './share.js';
 import {addsHelp} from './share-words.js';
 import {combinedIds,setCombined,pruneCombined} from './combined.js';
 import {renderApiKeysTab} from './apikeys.js';
+import {renderPlanTab,handlePlanClick,handlePlanChange,preselectOnePass} from './plan-ui.js';
 import {ask} from './modal.js';
 
 const OPID_UI='https://oneprofileid.flygonlc.com/ui/v1/oneprofileid-ui.js';
@@ -211,6 +212,7 @@ function openMenu(){
     ${envRow()}
     <div class="acct-sep" role="separator"></div>
     <div class="acct-row"><button type="button" role="menuitem" class="acct-item" data-acct="settings">${svg('settings')}Settings</button>${currentVersion()?`<button type="button" role="menuitem" class="acct-ver" data-acct="devlog" data-tip="DevLog" aria-label="DevLog: version ${esc(currentVersion())}">${esc(currentVersion())}</button>`:''}</div>
+    ${opid()&&u?`<button type="button" role="menuitem" class="acct-item" data-acct="plan">${svg('globe')}Plan &amp; OnePass</button>`:''}
     ${opid()&&u&&session.sso?`<button type="button" role="menuitem" class="acct-item" data-acct="switch">${svg('swap')}Use a different account</button>`:''}
     ${opid()&&u?`<button type="button" role="menuitem" class="acct-item danger" data-acct="logout">${svg('logout')}Log out</button>`:''}
     ${opid()?'<div class="acct-foot"><opid-badge mode="light" kind="backed"></opid-badge></div>':''}`;
@@ -235,7 +237,7 @@ document.addEventListener('click',e=>{
   if(t.closest('#acctBtn')){menu?closeMenu():openMenu();return}
   const cx=t.closest('.acct-menu [data-cx-env]');if(cx){toggleCx(cx);return}
   const item=t.closest('.acct-menu [data-acct]');
-  if(item){const a=item.dataset.acct;closeMenu();if(a==='settings')openSettings();else if(a==='devlog')openSettings('devlog');else if(a==='logout')signOut();else if(a==='switch')switchAccount();
+  if(item){const a=item.dataset.acct;closeMenu();if(a==='settings')openSettings();else if(a==='plan')openSettings('plan');else if(a==='devlog')openSettings('devlog');else if(a==='logout')signOut();else if(a==='switch')switchAccount();
     else if(a==='env')openEnv(item.dataset.id);else if(a==='env-new')openSettings('environment').then?.(()=>document.querySelector('#envNew')?.focus());return}
   if(menu&&!t.closest('.acct-menu'))closeMenu();
 });
@@ -254,9 +256,9 @@ addEventListener('keydown',e=>{
   if(signingIn||(document.querySelector('dialog.acct-dlg[open]')&&!e.target.closest?.('dialog.acct-dlg')))e.stopPropagation();
 },true);
 
-// ---- settings: Account · Environment · Sharing · Connect · Shortcuts · DevLog (last tab remembered in prefs) ----
-const TABS=[['account','Account'],['environment','Environment'],['sharing','Sharing'],['apikeys','Connect'],['shortcuts','Shortcuts'],['devlog','DevLog']];
-let dlg=null,recording=null,scMsg=null,workflowOpen=false;
+// ---- settings: Account · Plan · Environment · Sharing · Connect · Shortcuts · DevLog (last tab remembered in prefs) ----
+const TABS=[['account','Account'],['plan','Plan'],['environment','Environment'],['sharing','Sharing'],['apikeys','Connect'],['shortcuts','Shortcuts'],['devlog','DevLog']];
+let dlg=null,recording=null,scMsg=null,workflowOpen=false,planFreshOnce=false;
 // One section header for every Settings tab: title, optional hint, optional action on the right.
 const sec=(title,{tip='',action=''}={})=>`<div class="acct-sec"><h3 class="acct-sub">${esc(title)}</h3>${tip?hint(tip,title):''}${action?`<span class="acct-sec-a">${action}</span>`:''}</div>`;
 // Replacing markup removes the focused control: put focus back on the control with the same id, or on
@@ -396,6 +398,7 @@ async function drawTab(id){
   const panel=dlg.querySelector('[role=tabpanel]');panel.setAttribute('aria-labelledby','acctTab-'+tab);
   await keepFocus(panel,async()=>{
     if(tab==='devlog'){panel.innerHTML='<div class="hp-log"></div>';await mountDevlog(panel.firstChild)}
+    else if(tab==='plan'){const fresh=planFreshOnce;planFreshOnce=false;await renderPlanTab(panel,{fresh})}
     else if(tab==='apikeys')await renderApiKeysTab(panel);
     else if(tab==='sharing'){panel.innerHTML='<p class="acct-muted">Loading…</p>';const html=await sharingPane(currentEnv(),await listEnvironments());if(dlg&&panel.isConnected&&panel.getAttribute('aria-labelledby')==='acctTab-sharing')panel.innerHTML=html}
     else panel.innerHTML=tab==='account'?accountPane():tab==='environment'?envPane():shortcutsPane();
@@ -428,6 +431,7 @@ function openSettings(tab=getPref('settingsTab')||'account'){
     if(t===d||t.closest?.('[data-close]'))return closeDlg(d);
     const tb=t.closest?.('[role=tab]');if(tb){drawTab(tb.dataset.tab);return}
     const panel=d.querySelector('[role=tabpanel]'),envErr=m=>{const p=panel.querySelector('[data-env-err]');if(p){p.textContent=m;p.hidden=!m}};
+    if(panel.getAttribute('aria-labelledby')==='acctTab-plan'&&t.closest?.('[data-op-interval],[data-op-pick],[data-op-manage],[data-op-buy]')){handlePlanClick(ev,panel);return}
     const wt=t.closest?.('[data-workflow-toggle]');if(wt){workflowOpen=!workflowOpen;wt.setAttribute('aria-expanded',workflowOpen);const body=panel.querySelector('[data-workflow-form]');body.hidden=!workflowOpen;if(workflowOpen)body.scrollIntoView({block:'nearest'});return}
     if(t.closest?.('[data-photo-change]')){panel.querySelector('[data-photo-file]')?.click();return}
     if(t.closest?.('[data-photo-remove]')){savePhoto(panel,null);return}
@@ -480,6 +484,7 @@ function openSettings(tab=getPref('settingsTab')||'account'){
     if(t.closest?.('[data-sc-cancel]')){scMsg=null;drawTab('shortcuts');return}
   });
   d.addEventListener('change',ev=>{
+    if(handlePlanChange(ev,d.querySelector('[role=tabpanel]')))return;
     if(ev.target.matches?.('[data-photo-file]')&&ev.target.files?.[0])savePhoto(d.querySelector('[role=tabpanel]'),ev.target.files[0]);
     if(ev.target.matches?.('[data-avatar-use]'))setUsePortrait(d.querySelector('[role=tabpanel]'),ev.target.checked);
     if(ev.target.matches?.('[data-workflow-preset]')){
@@ -794,6 +799,16 @@ window.fetch=async(...args)=>{
   }catch{}
   ready=true;sessionChanged();refreshButton();markKnown();loadAvatar();
   if(opid()){loadOpidUi();if(!user())showSignIn();else try{sessionStorage.removeItem('flow.ssoRetry')}catch{}}
-  // Signed in already when an invite link opens: the app itself.
-  if(user()&&location.pathname==='/join')history.replaceState(null,'','/');
+  // Signed in already when an invite or login link opens: the app itself.
+  if(user()&&(location.pathname==='/join'||location.pathname==='/login'))history.replaceState(null,'','/');
+  if(user()){
+    const q=new URLSearchParams(location.search),op=q.get('onepass'),sel=q.get('select');
+    if(op==='paid'||op==='plans'){
+      if(sel)preselectOnePass(sel);
+      q.delete('onepass');q.delete('select');
+      history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')+location.hash);
+      planFreshOnce=op==='paid';
+      openSettings('plan');
+    }
+  }
 })();

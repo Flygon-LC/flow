@@ -76,6 +76,12 @@ A Flow that other people can join keeps each person within limits, so one accoun
 - AgentFlow: a card last changed by someone outside the environment (through an edit share) is left out of `agents.work` until the owner changes it again in Flow, so text from outside never starts a runner by itself. Runners use the owner's API key for one environment, and a member's key never reaches the owner's environments.
 - A public instance (OneProfileID on https) does not start without `OWNER_EMAIL`.
 
+## OnePass memberships
+
+On a hosted instance running with OneProfileID, set `ONEPASS_ENABLED=true` to enable tiered Flow quotas backed by OnePass memberships (`Free`, `OnePass Personal`, `OnePass Plus`, `OnePass Pro`, and `OnePass Max`). Add your Flow `OPID_APP_ID` (`flow`) to `OPID_ONEPASS_CONSUMER_APPS` on OneProfileID so Flow can read membership status, and keep `ONEPASS_SALES_OPEN=true` (the default when `ONEPASS_ENABLED=true`) to let signed-in members start OnePass Checkout or open the Stripe billing portal from **Settings → Plan**. Set `ONEPASS_SALES_OPEN=false` to pause new checkouts while keeping membership lookup and portal access active.
+
+The instance owner (`OWNER_EMAIL`) keeps owner limits regardless of OnePass status. When `ONEPASS_ENABLED` is unset, Flow uses the flat `FLOW_MAX_*` limits above.
+
 ## Voice and screen sharing
 
 The 3D office's meeting room, proximity voice and screen sharing connect browsers directly with WebRTC. Your server only relays the set-up messages. By default browsers find their public address with Google's public STUN server (`stun:stun.l.google.com:19302`). That is enough when at least one side has an ordinary home router. Some networks cannot be reached directly: carrier-grade NAT on mobile and some ISPs, strict corporate firewalls, and two symmetric NATs. Calls between those need a TURN relay, so set one up if your users are on such networks.
