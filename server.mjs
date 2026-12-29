@@ -1543,6 +1543,24 @@ async function officeApi(req,res){
     catch(e){console.error('office alerts failed',cloudError(e));if(!res.headersSent)json(res,500,{error:'Could not open office alerts'});else res.end()}
     return true;
   }
+  // New threads on your own computers (lib/office.mjs start), from anywhere in the app. Signed in on the page only: an
+  // API key or an owner token must never be able to start an agent on someone's machine.
+  //   GET -> {sources, others}   POST {source, project, text, title?, model?} -> action   GET /<action>?wait=<s> -> action
+  const starting=/^\/api\/office\/threads(?:\/(act_[a-f0-9-]{36}))?$/.exec(u.pathname);
+  if(starting){
+    if(!trusted(req)||req.headers.authorization){res.writeHead(403);res.end();return true}
+    const post=req.method==='POST'&&!starting[1];
+    if(req.method!=='GET'&&!post){res.writeHead(405,{Allow:starting[1]?'GET':'GET, POST'});res.end();return true}
+    const user=await requireUser(req,res);if(!user)return true;
+    if(user.token||user.key){json(res,401,{error:'Sign in to continue'});return true}
+    res.setHeader('Cache-Control','private, no-store');
+    const answer=async run=>{try{json(res,200,await run())}
+      catch(e){const status=Number.isInteger(e?.status)?e.status:500;if(status===500)console.error('office start:',cloudError(e));json(res,status,{error:status===500?'Something went wrong':e.message,code:e.code||'internal'})}};
+    if(post)readJson(req,res,b=>answer(()=>officeState.start({owner:user.email,source:String(b?.source||''),project:String(b?.project||''),text:b?.text,title:b?.title,model:b?.model})));
+    else if(starting[1])await answer(()=>officeState.settled(user.email,starting[1],Math.min(25,Math.max(0,Number(u.searchParams.get('wait'))||0))*1000));
+    else await answer(()=>officeState.startable(user.email));
+    return true;
+  }
   const m=/^\/api\/office\/([A-Za-z0-9-]{1,64})\/(?:(events|presence|say|emote|answer|steer|status|look|history|rtc|knock|admit|enter|decorate)|review\/([a-f0-9-]{36}))$/.exec(u.pathname);
   if(!m){json(res,404,{error:'Not found'});return true}
   // The events stream also takes an API key (read scope, for that environment), e.g. a dashboard watching the office.

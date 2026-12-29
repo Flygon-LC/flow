@@ -129,11 +129,12 @@ export function conductorProviders(settings, projectId, manifest, catalog = []) 
   return providers;
 }
 
-function localProviders(path, projectId, catalog) {
+// Without a project: the accounts enabled for this T3 as a whole.
+export function localProviders(path, projectId, catalog) {
   const dir = dirname(path);
   try {
     const settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
-    if (!settings || typeof settings !== 'object' || !projectId) return undefined;
+    if (!settings || typeof settings !== 'object') return undefined;
     const manifest = readState(join(dir, 'model-manifest.json')).manifest;
     return conductorProviders(settings, projectId, manifest, catalog);
   } catch { return undefined; }
@@ -264,7 +265,7 @@ export function createConductor({DatabaseSync, path, stateFile, project, fetchBr
         return {
           id, title: 'Chief of Staff', role: 'conductor', model, provider, driver: models?.find(p => p.id === provider)?.driver,
           ...(chosen ? {modelId: chosen.id} : {}),
-          ...(catalog ? {modelProviders: localProviders(path, row.project_id, models)} : {}),
+          ...(catalog ? {modelProviders: row.project_id ? localProviders(path, row.project_id, models) : undefined} : {}),
           status, activity: status === 'running' ? 'Working on your message' : status === 'waiting' ? 'Waiting for you in T3 Code' : 'Listening',
           activityKind: status === 'running' ? 'think' : 'idle', host, cwd: null,
           can: live ? ['message', 'stop', 'model', 'history'] : ['message', 'model', 'history'], runId: live?.run_id, transcript, ...(reply ? {reply} : {}),
@@ -297,7 +298,7 @@ export function createConductor({DatabaseSync, path, stateFile, project, fetchBr
       try {
         const db = open(DatabaseSync, path);
         let providers;
-        try { providers = localProviders(path, threadRow(db, threadId)?.project_id, modelCatalog()); }
+        try { const projectId = threadRow(db, threadId)?.project_id; providers = projectId ? localProviders(path, projectId, modelCatalog()) : undefined; }
         finally { db.close(); }
         if (providers && !providers.some(p => p.id === parsed.instanceId)) {
           return {ok: false, message: 'Enable this provider for the Chief of Staff project in T3 Code first.'};
