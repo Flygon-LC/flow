@@ -47,6 +47,7 @@ import {createDecor} from './office-decor.js';
 import {createChief} from './office-chief.js';
 import {chiefAgent,conductorOf} from './office-chief-core.js';
 import {createThreads} from './office-threads.js';
+import {matches} from './shortcuts.js';
 import {cutaway,aimCutaway} from './office-cutaway.js';
 import {createTravel} from './office-travel.js';
 import {planRoute} from './office-travel-core.js';
@@ -175,7 +176,7 @@ export function openOffice(opts){
   addEventListener('keydown',onKey,true);addEventListener('keyup',onKeyUp,true);addEventListener('blur',clearKeys);
   S.presence=attachOfficeStatus(S,{officeBox,refreshColliders:updateColliders});
   // Your T3 threads (office-threads.js): the sidebar (Y) and a thread chat that slides down from the top.
-  S.threads=createThreads({root,meKey:()=>office.meKey,live:()=>office.live,post:body=>api('steer',body),toast:(m,bad)=>office.opts.toast?.(m,bad),
+  S.threads=createThreads({root,...opts.overlays?.thread?{startThread:from=>opts.overlays.thread(from)}:{},meKey:()=>office.meKey,live:()=>office.live,post:body=>api('steer',body),toast:(m,bad)=>office.opts.toast?.(m,bad),
     highlight:id=>{office.threadHl=id||null},show:showMine,decide:(a,d)=>decideFor(a,d),answerOf:a=>office.answers.get(answerKey(a))});
   S.replay=attachOfficeReplay(root,{env:S.env,scene:replayScene,live:restoreLiveScene,clear:clearReplayScene,
     names:key=>key===S.meKey?'You':S.members.find(m=>m.key===key)?.name||'Guest',
@@ -185,6 +186,7 @@ export function openOffice(opts){
   if(opts.cardId)openOverlay('card',opts.cardId);
 }
 export const officeOpen=()=>!!S;
+export const showThread=(id,source)=>S?.threads?.openWhenListed(id,source);
 export const officePeek=()=>S; // the open office's state, for tests and the screenshot harness
 export function closeOffice(){
   if(!S)return;S.replay?.destroy();const s=S;S=null;
@@ -1693,6 +1695,7 @@ function onKey(e){
   if(S.decor?.key(e)){e.stopPropagation();return}
   if(S.pointer?.grabbing){e.stopPropagation();return}
   e.stopPropagation(); // the app underneath does not see office shortcuts
+  if(matches(e,'global.thread')&&S.opts.overlays?.thread){e.preventDefault();if(!e.repeat)S.opts.overlays.thread();return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.target.closest?.('.of-say,.of-chat-reply,.opid-prompt'))return;
   const k=e.key.toLowerCase(),menu=e.target.closest?.('[role=menu]');

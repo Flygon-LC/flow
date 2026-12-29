@@ -3,6 +3,7 @@
 import {NEW_COLUMN,isOpen,dueTone} from './devops-core.js';
 import {full} from './agentflow-core.js';
 import {envOf} from './combined-core.js';
+import {parseThread} from './thread-start-core.js';
 
 export const destinations=[
   ['chart','MindMap','network','mind map|map|chart'],
@@ -49,6 +50,7 @@ export function parseRequest(raw,now=new Date()){
   const target=lower(s).replace(/[.!?]+$/,'').replace(/^(?:go to|take me to|switch to|open|show(?: me)?|launch|visit) (?:(?:the|my) )?/,'');
   const view=destinations.find(d=>d.aliases.includes(target)||lower(d.label)===target);
   if(view)return {type:'view',view};
+  const thread=parseThread(s);if(thread)return {type:'thread',text:thread.text};
   const make=/^(?:create|add|make|new|schedule) (?:a |an )?(?:new )?(?:mind ?map )?(dev ?ops card|card|task|agent|workflow|person|project area|area|entity|note|node|time ?line item|item|milestone|event|deadline|release|feature)(?=$|[:\s])[:\s]*(?:(?:called|named|titled) )?(.*)$/i.exec(s);
   if(make){
     const key=lower(make[1]),kind=aliases[key]||key;

@@ -13,9 +13,10 @@ import {accountHtml,sessionUser,signInMode,sessionKnown,canUseCustomPortrait,set
 import {startOpidPhotos,photosMaybe,linkCard} from './opid-photos.js';
 import {findLinkPrompt,matchesLinkEmail} from './opid-prompt-core.js';
 import {startInbox} from './inbox.js';
-import {startSync,synced,currentEnv,switchEnvironment} from './sync.js';
+import {startSync,synced,currentEnv,switchEnvironment,listEnvironments} from './sync.js';
 import {startChat,sendRecord,chatAvailable,chatRendered,openChat} from './chat.js';
 import {openOneSky} from './onesky.js';
+import {openThreadStart} from './thread-start.js';
 import {localTarget,refFromSearch,validRef} from './chat-core.js';
 import {loadDevlog} from './devlog.js';
 import {matches,keyLabel} from './shortcuts.js';
@@ -785,6 +786,7 @@ document.addEventListener('keydown',e=>{
   if(matches(e,'global.onesky')&&workspaceReady&&sessionUser()&&!e.isComposing){e.preventDefault();launchOneSky($('#top .sky-launch'));return}
   if(matches(e,'global.save')){e.preventDefault();saveNow();return}
   if(e.key==='Escape'&&loadPop){closeLoad();return}
+  if(!typing&&matches(e,'global.thread')){e.preventDefault();launchThread();return}
   if(!typing&&matches(e,'global.undo')){e.preventDefault();step(-1);return}
   if(!typing&&matches(e,'global.redo')){e.preventDefault();step(1);return}
   if(typing){if(e.key==='Escape')e.target.blur();return}
@@ -845,10 +847,10 @@ window.addEventListener('flow:session',()=>render());
 window.addEventListener('flow:portrait-option',paintLinkPrompts);
 // Cross-links: timeline items open linked DevOps cards; cards open their timeline item and agents.
 tl.mount({rerender:render,toast,openCard:id=>toDevops(()=>dv.focus({cardId:id}))});
-dv.mount({rerender:render,paintLinkPrompt,openItem:id=>toTimeline(()=>tl.focus({itemId:id})),openAgent:id=>toAgentflow(()=>af.focus({agentId:id})),toast,chat:{on:chatAvailable,send:id=>sendRecord('card',id)}});
+dv.mount({rerender:render,paintLinkPrompt,openItem:id=>toTimeline(()=>tl.focus({itemId:id})),openAgent:id=>toAgentflow(()=>af.focus({agentId:id})),toast,chat:{on:chatAvailable,send:id=>sendRecord('card',id)},threads:{on:canStartThread,start:launchThread}});
 // AgentFlow agents and workflows link to cards and timeline items.
-af.mount({rerender:render,toast,paintLinkPrompt,officeOverlays:{
-  oneSky:launchOneSky,
+af.mount({rerender:render,toast,paintLinkPrompt,startThread:launchThread,officeOverlays:{
+  oneSky:launchOneSky,thread:from=>launchThread({from}),
   card:dv.openCardModal,item:tl.openItemModal,projects:tl.openProjectsModal,agent:af.openAgentModal,queue:af.openQueueModal,
   leaveForAgent:id=>toAgentflow(()=>af.focus({agentId:id})),
 },openCard:id=>toDevops(()=>dv.focus({cardId:id})),openQueue:id=>toDevops(()=>dv.focus({agent:id})),openItem:id=>toTimeline(()=>tl.focus({itemId:id}))});
@@ -898,7 +900,28 @@ function launchOneSky(from){
   hideTip();
   openOneSky({from,run:runOneSky,toast,chat:chatAvailable(),office:af.officeOpen()});
 }
+// A new thread on the user's own computer (thread-start.js), over whatever is open: a card, or the office, which then
+// shows the thread as soon as it is listed.
+// The office's guided setup (office-connect.js), from anywhere. A key is always for one's own environment.
+async function connectComputer(){
+  const [{openBridgeDialog},own]=await Promise.all([import('./office-connect.js'),store.db.opened?listEnvironments().then(l=>l[0]):store.db.environment]);
+  if(!own){toast('Open one of your own environments first.',true);return}
+  if(!document.querySelector('link[data-office]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/office.css';l.dataset.office='';await new Promise(r=>{l.onload=l.onerror=r;document.head.append(l)})}
+  const {dialog}=openBridgeDialog({env:own.id,envName:own.name});
+  dialog.addEventListener('keydown',e=>e.stopPropagation());
+  (document.querySelector('.of')||document.body).append(dialog);dialog.showModal();
+}
+function canStartThread(){return workspaceReady&&!!sessionUser()}
+function launchThread(opts={}){
+  if(!canStartThread()||document.querySelector('.acct-gate,.first-run'))return;
+  if(loadPop)closeLoad();
+  hideTip();
+  openThreadStart({env:currentEnv(),toast,...opts,host:opts.host||document.querySelector('.of')||undefined,
+    connect:connectComputer,
+    started:({source,threadId})=>{if(af.officeOpen())af.showThread(threadId,source)}});
+}
 function runOneSky(action){
+  if(action.type==='thread'){launchThread({text:action.text});return}
   const {record,id,kind,title,date,chartId}=action,view=action.view?.id;
   if(view==='office'){
     if(!af.officeOpen()){toAgentflow(()=>{});af.openOfficeLink()}

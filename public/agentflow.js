@@ -45,9 +45,9 @@ const opt=(v,l,cur)=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l
 const statusPill=(s,names)=>{const [bg,fg]=colorOf(STATUS_TONE[s]||'slate');return `<span class="pill" style="background:${bg};color:${fg}">${esc(names[s]||s)}</span>`};
 const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 
-let officeOverlays,officeModule,paintLinkPrompt;
+let officeOverlays,officeModule,paintLinkPrompt,startThread=()=>{};
 export function mount(opts){
-  officeOverlays=opts.officeOverlays;paintLinkPrompt=opts.paintLinkPrompt;
+  startThread=opts.startThread||startThread;officeOverlays=opts.officeOverlays;paintLinkPrompt=opts.paintLinkPrompt;
   rerender=opts.rerender;openCard=opts.openCard||openCard;openItem=opts.openItem||openItem;openQueue=opts.openQueue||openQueue;toast=opts.toast||toast;
   fleet.configure({
     onUpdate:()=>rerender(),
@@ -119,6 +119,7 @@ function toolbar(){
     <input id="af-q" type="search" placeholder="${ui.view==='fleet'?'Search machines':'Search agents and workflows'}" value="${esc(ui.q)}" aria-label="${ui.view==='fleet'?'Search machines':'Search agents and workflows'}">
     ${ui.q?`<button type="button" class="txt" data-af="clear">Clear</button>`:''}
     ${ui.view==='fleet'?'':`<button type="button" class="txt" data-af="addWorkflow" data-tip="New workflow" data-key="${esc(keyLabel('agentflow.addWorkflow'))}">${icon('plus',13)}Workflow</button>`}
+    <button type="button" class="txt" data-af="thread" data-tip="New thread\nStart one in T3 Code on your computer" data-key="${esc(keyLabel('global.thread'))}">${icon('plus',13)}Thread</button>
     <div class="af-office-wrap">
       <button type="button" class="af-office" data-af="office" aria-label="Office" aria-haspopup="menu" title="Choose Isometric Office or 3D Yacht">${icon('building',16)}${badgeHtml()}</button>
       <div class="af-office-menu" role="menu" aria-label="Choose office world">
@@ -567,6 +568,7 @@ function action(name,b){
     goAgent(){const id=b.dataset.id;if(agent(id)){if(b.closest('.af-jpop'))jobPop=null;centerOn=id;select('agent',id)}},
     addAgent:()=>addAgent(),
     addWorkflow:()=>addWorkflow(),
+    thread:()=>startThread({from:b}),
     office:()=>openOffice(b?.dataset?.world?{world:b.dataset.world}:{}),
     starter(){if(sharedEnv()){toast(NO_ADD,true);return}if(af().agents.length+4>LIMITS.agents||af().workflows.length+1>LIMITS.workflows){toast('This workspace is at its AgentFlow limit.',true);return}fitted=false;change(()=>{const lead=starterAgentflow(af());selected={type:'agent',id:lead.id}})},
   })[name]?.();
@@ -577,6 +579,7 @@ function action(name,b){
 export const openOfficeLink=({focus='',cardId}={})=>openOffice({focus,cardId,link:true});
 export const officeHistory=state=>officeModule?.officeHistory(state);
 export const officeOpen=()=>officeModule?.officeOpen();
+export const showThread=(id,source)=>officeModule?.showThread(id,source);
 export const closeOffice=()=>officeModule?.closeOffice();
 async function openOffice(link={}){
   if(!document.querySelector('link[data-office]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/office.css';l.dataset.office='';document.head.append(l)}
