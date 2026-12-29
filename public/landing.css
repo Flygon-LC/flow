@@ -41,7 +41,10 @@ a:hover{color:var(--ink)}
 }
 .fl-top-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:60px}
 .fl-brand{display:inline-flex;align-items:center;gap:9px;text-decoration:none;color:var(--ink);font-weight:700;font-size:16px;letter-spacing:-0.01em}
-.fl-mark{flex:none}
+.fl-mark{display:inline-flex;flex:none}
+.brand-with-one-mark{white-space:nowrap}
+.brand-with-one-mark>svg{display:inline-block;height:.78em;width:.78em;margin-inline-end:.3em;vertical-align:-.035em}
+.opid-tm{margin-left:.05em;font-size:.65em;font-weight:500;line-height:0;letter-spacing:0;vertical-align:.35em}
 .fl-nav{display:flex;align-items:center;gap:16px}
 .fl-nav-link{color:var(--muted);text-decoration:none;font-size:14px;font-weight:600}
 .fl-nav-link:hover{color:var(--ink)}

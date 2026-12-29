@@ -1,10 +1,16 @@
 // Simple client logic for the signed-out Flow marketing page (public/landing.html).
+import { logoMark } from './logo-mark.js';
+import { brandHtml } from './one-brand.js';
+
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
 const fmtBytes = n => n >= GB ? `${Math.round((n / GB) * 10) / 10} GB` : `${Math.round((n / MB) * 10) / 10} MB`;
 const fmtNum = n => Number(n).toLocaleString('en-US');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const logoSlot = document.querySelector('[data-flow-logo]');
+if (logoSlot) logoSlot.innerHTML = logoMark(24);
 
 let catalog = null;
 let interval = 'monthly';
@@ -45,7 +51,7 @@ function renderPlans() {
     const ctaLabel = isFree ? 'Start free' : `Get ${tier.name.replace(/^OnePass\s+/, '')}`;
     return `<article class="fl-plan${featured ? ' fl-plan-featured' : ''}">
       <div class="fl-plan-top">
-        <h3>${esc(tier.name)}</h3>
+        <h3>${brandHtml(tier.name)}</h3>
         <p class="fl-price">${priceHtml(tier)}</p>
       </div>
       <p class="fl-plan-tag">${esc(tier.tagline)}</p>

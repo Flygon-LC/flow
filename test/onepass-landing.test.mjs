@@ -10,6 +10,7 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {ONEPASS_TIERS,TIER_IDS,ONEPASS_OFFERS,paymentUrl,createOnePassService,limitsForTier} from '../lib/onepass.mjs';
 import {caps,limitsFor} from '../lib/limits.mjs';
+import {brandHtml} from '../public/one-brand.js';
 
 const ROOT=fileURLToPath(new URL('..',import.meta.url));
 const MOCK=4376,APP=4377,BASE=`http://127.0.0.1:${APP}`,APP_ID='flow',SECRET='synthetic-onepass-secret-0123456789abcdef';
@@ -152,7 +153,12 @@ test('signed-out visitors on / see the simple marketing page; signed-in users an
   assert.equal(landing.status,200);
   assert.match(landing.text,/data-login-btn/);
   assert.match(landing.text,/Log in/);
-  assert.match(landing.text,/Simple plans with OnePass/);
+  assert.match(landing.text,/Simple plans with /);
+  assert.match(landing.text,/brand-with-one-mark[^>]*><svg[^>]*viewBox="0 0 40 40"[^>]*>.*<\/svg>OnePass<\/span>/);
+  assert.match(landing.text,/brand-with-one-mark[^>]*><svg[^>]*viewBox="0 0 40 40"[^>]*>.*<\/svg>OneProfileID<span class="opid-tm" aria-hidden="true">™<\/span><\/span>/);
+
+  const branded=brandHtml('Sign in with OneProfileID and OnePass via OneProfileID.',{tm:true});
+  assert.match(branded,/<\/svg>OneProfileID<span class="opid-tm" aria-hidden="true">™<\/span><\/span> and <span class="brand-with-one-mark"><svg[^>]*>.*<\/svg>OnePass<\/span> via <span class="brand-with-one-mark"><svg[^>]*>.*<\/svg>OneProfileID<\/span>\./);
 
   const loginPage=await anon('GET','/login');
   assert.equal(loginPage.status,200);

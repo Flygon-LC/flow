@@ -26,9 +26,10 @@ import {addsHelp} from './share-words.js';
 import {combinedIds,setCombined,pruneCombined} from './combined.js';
 import {renderApiKeysTab} from './apikeys.js';
 import {renderPlanTab,handlePlanClick,handlePlanChange,preselectOnePass} from './plan-ui.js';
+import {ONE_MENU_ICON,brandHtml} from './one-brand.js';
 import {ask} from './modal.js';
 
-const OPID_UI='https://oneprofileid.flygonlc.com/ui/v1/oneprofileid-ui.js';
+const OPID_UI='https://oneprofileid.com/ui/v1/oneprofileid-ui.js';
 const I={
   settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
@@ -212,7 +213,7 @@ function openMenu(){
     ${envRow()}
     <div class="acct-sep" role="separator"></div>
     <div class="acct-row"><button type="button" role="menuitem" class="acct-item" data-acct="settings">${svg('settings')}Settings</button>${currentVersion()?`<button type="button" role="menuitem" class="acct-ver" data-acct="devlog" data-tip="DevLog" aria-label="DevLog: version ${esc(currentVersion())}">${esc(currentVersion())}</button>`:''}</div>
-    ${opid()&&u?`<button type="button" role="menuitem" class="acct-item" data-acct="plan">${svg('globe')}Plan &amp; OnePass</button>`:''}
+    ${opid()&&u?`<button type="button" role="menuitem" class="acct-item" data-acct="plan">${ONE_MENU_ICON}<span>Plan &amp; OnePass</span></button>`:''}
     ${opid()&&u&&session.sso?`<button type="button" role="menuitem" class="acct-item" data-acct="switch">${svg('swap')}Use a different account</button>`:''}
     ${opid()&&u?`<button type="button" role="menuitem" class="acct-item danger" data-acct="logout">${svg('logout')}Log out</button>`:''}
     ${opid()?'<div class="acct-foot"><opid-badge mode="light" kind="backed"></opid-badge></div>':''}`;
@@ -274,7 +275,7 @@ function accountPane(){
   return `<div class="acct-card">${avatar(u,44)}<div class="acct-id"><strong>${esc(u?.name||'')}</strong><span>${esc(u?.email||'')}</span></div></div>
     ${opid()?`<div class="acct-photo-actions"><button type="button" class="txt" data-photo-change>Change photo</button><input type="file" accept="image/png,image/jpeg,image/webp" data-photo-file hidden><button type="button" class="txt" data-photo-remove${u?.image?'':' hidden'}>Remove photo</button></div><p class="acct-muted">Your photo is shared across OneProfileID, your personal page and connected apps.</p><p data-photo-status role="status" aria-live="polite"></p>`:''}
     ${u?avatarSection():''}
-    <p class="acct-muted">${opid()?'Your name, password and two-factor sign-in are managed by your OneProfileID account.':'Running in local mode on this computer. Sign-in with OneProfileID turns on once the server is configured for it.'}</p>
+    <p class="acct-muted">${opid()?brandHtml('Your name, password and two-factor sign-in are managed by your OneProfileID account.',{tm:true}):'Running in local mode on this computer. Sign-in with OneProfileID turns on once the server is configured for it.'}</p>
     ${opid()?'<opid-badge mode="light" kind="backed"></opid-badge>':''}
     <div data-invites></div>`;
 }

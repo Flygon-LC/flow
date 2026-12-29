@@ -1,5 +1,6 @@
 // Settings › Plan & OnePass panel (public/account.js).
 import {esc} from './ui.js';
+import {brandHtml} from './one-brand.js';
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -50,13 +51,13 @@ function currentSummary(d) {
     <div class="op-current-head">
       <div>
         <span class="op-eyebrow">Current plan</span>
-        <strong class="op-plan-name">${esc(badge)}</strong>
+        <strong class="op-plan-name">${brandHtml(badge)}</strong>
         <span class="op-plan-meta">${esc(paid)}</span>
       </div>
-      ${d.hasBilling ? `<button type="button" class="txt" data-op-manage${state.busy ? ' disabled' : ''}>Manage OnePass billing</button>` : ''}
+      ${d.hasBilling ? `<button type="button" class="txt" data-op-manage${state.busy ? ' disabled' : ''}>${brandHtml('Manage OnePass billing')}</button>` : ''}
     </div>
-    ${d.enabled && !d.owner && !d.lookupOk ? '<p class="acct-err" role="alert">Could not verify your OnePass membership right now. Refresh to check again.</p>' : ''}
-    ${state.notice ? `<p class="op-notice" role="status">${esc(state.notice)}</p>` : ''}
+    ${d.enabled && !d.owner && !d.lookupOk ? `<p class="acct-err" role="alert">${brandHtml('Could not verify your OnePass membership right now. Refresh to check again.')}</p>` : ''}
+    ${state.notice ? `<p class="op-notice" role="status">${brandHtml(state.notice)}</p>` : ''}
     <div class="op-meters">
       ${usageBar('Environments', U.environments || 0, L.maxEnvironments)}
       ${usageBar('Total storage', U.userBytes || 0, L.maxUserBytes, fmtBytes)}
@@ -86,7 +87,7 @@ function upgradeSection(d) {
   return `<div class="op-shop">
     <div class="op-shop-head">
       <div>
-        <h3 class="acct-sub">OnePass membership</h3>
+        <h3 class="acct-sub">${brandHtml('OnePass membership')}</h3>
         <p class="acct-muted">One subscription unlocks higher Flow limits plus benefits across GeneaRoute and Brickstone Learning.</p>
       </div>
       <div class="seg txt op-seg" role="group" aria-label="Billing interval">
@@ -103,7 +104,7 @@ function upgradeSection(d) {
         const isSelected = state.selectedTier === t.id;
         const onSale = !cat.salesOpen || available.has(tSel);
         return `<button type="button" class="op-tier${isSelected ? ' on' : ''}${isCurrent ? ' cur' : ''}" data-op-pick="${esc(t.id)}"${!onSale ? ' disabled' : ''}>
-          <div class="op-tier-top"><strong>${esc(t.name.replace(/^OnePass\s+/, ''))}</strong><span>${esc(price)}</span></div>
+          <div class="op-tier-top"><strong>${brandHtml(t.name)}</strong><span>${esc(price)}</span></div>
           <div class="op-tier-spec">${fmtNum(L.maxEnvironments)} envs · ${fmtBytes(L.maxUserBytes)} · ${fmtNum(L.apiPerMinute)}/min</div>
           <div class="op-tier-spec">${fmtBytes(L.maxWorkspaceBytes)}/env · ${fmtNum(L.maxApiKeys)} keys · TURN voice</div>
           ${isCurrent ? '<span class="op-badge">Current</span>' : ''}
@@ -111,16 +112,16 @@ function upgradeSection(d) {
       }).join('')}
     </div>
     ${hasActivePaid
-      ? `<p class="acct-muted">You already have an active OnePass membership. Use <strong>Manage OnePass billing</strong> above to switch tiers, change billing period, or cancel.</p>`
+      ? `<p class="acct-muted">${brandHtml('You already have an active OnePass membership. Use')} <strong>${brandHtml('Manage OnePass billing')}</strong> above to switch tiers, change billing period, or cancel.</p>`
       : cat.salesOpen
         ? `<div class="op-checkout">
-            <label class="acct-check"><input type="checkbox" data-op-adult${state.adult ? ' checked' : ''}> I confirm I am 18 or older and understand OnePass renews automatically until canceled online.</label>
+            <label class="acct-check"><input type="checkbox" data-op-adult${state.adult ? ' checked' : ''}> <span>${brandHtml('I confirm I am 18 or older and understand OnePass renews automatically until canceled online.')}</span></label>
             <div class="op-checkout-row">
-              <button type="button" class="txt primary" data-op-buy${!canBuySelected || !state.adult || state.busy ? ' disabled' : ''}>${state.busy ? 'Opening Stripe…' : `Continue with OnePass ${esc(state.selectedTier[0].toUpperCase() + state.selectedTier.slice(1))} (${state.interval === 'annual' ? `$${fmtNum(offer?.amountCents / 100)}/yr` : `$${fmtNum(offer?.amountCents / 100)}/mo`})`}</button>
+              <button type="button" class="txt primary" data-op-buy${!canBuySelected || !state.adult || state.busy ? ' disabled' : ''}>${state.busy ? 'Opening Stripe…' : brandHtml(`Continue with OnePass ${state.selectedTier[0].toUpperCase() + state.selectedTier.slice(1)} (${state.interval === 'annual' ? `$${fmtNum(offer?.amountCents / 100)}/yr` : `$${fmtNum(offer?.amountCents / 100)}/mo`})`)}</button>
             </div>
-            <p class="acct-muted">Checkout runs securely on Stripe via OneProfileID. Cancel anytime in OneProfileID Account → OnePass. <a href="/terms" target="_blank" rel="noopener">Terms</a> · <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>
+            <p class="acct-muted">${brandHtml('Checkout runs securely on Stripe via OneProfileID. Cancel anytime in OneProfileID Account → OnePass.', { tm: true })} <a href="/terms" target="_blank" rel="noopener">Terms</a> · <a href="/privacy" target="_blank" rel="noopener">Privacy</a></p>
           </div>`
-        : `<p class="acct-muted">${cat.checked === false ? 'Could not check OnePass checkout availability right now. Try again shortly.' : 'OnePass checkout is not open right now.'}${d.accountUrl ? ` Manage your OneProfileID account at <a href="${esc(d.accountUrl)}" target="_blank" rel="noopener">${esc(new URL(d.accountUrl).host)}</a>.` : ''}</p>`}
+        : `<p class="acct-muted">${brandHtml(cat.checked === false ? 'Could not check OnePass checkout availability right now. Try again shortly.' : 'OnePass checkout is not open right now.')}${d.accountUrl ? ` ${brandHtml('Manage your OneProfileID account at', { tm: true })} <a href="${esc(d.accountUrl)}" target="_blank" rel="noopener">${esc(new URL(d.accountUrl).host)}</a>.` : ''}</p>`}
     <p class="acct-err" data-op-err${state.error ? '' : ' hidden'}>${esc(state.error)}</p>
   </div>`;
 }
