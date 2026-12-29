@@ -66,7 +66,7 @@ While an agent works, the bridge also streams what it is doing: its latest reaso
 
 While T3 Code runs on this computer, the bridge offers its projects and models to you in Flow, and **New thread** there starts a T3 thread here (`t3 thread start`, with your message on standard input). Flow receives project names, folder names and the enabled models. It does not receive full paths, and the bridge does not open the project folders to make the list. Only you can start one, from your own signed-in Flow page. The bridge logs that a thread was started, never its message.
 
-Without a model picked, a thread uses the project's default model in T3, then the model of the project's newest thread. After updating the Flow CLI, restart the bridge to get this.
+Without a model picked, a thread uses the project's default model in T3, then the model of the project's newest thread. After updating the Flow CLI, restart the bridge to get this. On Windows, a project whose folder path contains `"`, `%`, `!`, `^`, `&`, `|`, `<` or `>` has to be started in T3 Code itself.
 
 ## Approvals
 

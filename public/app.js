@@ -903,13 +903,23 @@ function launchOneSky(from){
 // A new thread on the user's own computer (thread-start.js), over whatever is open: a card, or the office, which then
 // shows the thread as soon as it is listed.
 // The office's guided setup (office-connect.js), from anywhere. A key is always for one's own environment.
-async function connectComputer(){
+async function connectComputer(again){
   const [{openBridgeDialog},own]=await Promise.all([import('./office-connect.js'),store.db.opened?listEnvironments().then(l=>l[0]):store.db.environment]);
   if(!own){toast('Open one of your own environments first.',true);return}
   if(!document.querySelector('link[data-office]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/office.css';l.dataset.office='';await new Promise(r=>{l.onload=l.onerror=r;document.head.append(l)})}
-  const {dialog}=openBridgeDialog({env:own.id,envName:own.name});
+  const host=document.querySelector('.of')||document.body;
+  const {dialog,updateSources}=openBridgeDialog({env:own.id,envName:own.name,openProjects:()=>{dialog.close();tl.openProjectsModal(null,{host})}});
+  // Say when the new computer connects, and go back to the thread it was for.
+  let found=0;
+  const look=async()=>{
+    const r=await fetch('/api/office/threads',{cache:'no-store'}).catch(()=>null),d=r?.ok&&await r.json().catch(()=>null);
+    if(!d||!dialog.open)return;
+    updateSources([...d.sources.map(s=>s.source),...d.others].map(source=>({source})));found=d.sources.length;
+  };
+  const timer=setInterval(look,4000);
+  dialog.addEventListener('close',()=>{clearInterval(timer);if(found&&!document.querySelector('dialog[open]'))again?.()},{once:true});
   dialog.addEventListener('keydown',e=>e.stopPropagation());
-  (document.querySelector('.of')||document.body).append(dialog);dialog.showModal();
+  host.append(dialog);dialog.showModal();look();
 }
 function canStartThread(){return workspaceReady&&!!sessionUser()}
 function launchThread(opts={}){
@@ -917,7 +927,7 @@ function launchThread(opts={}){
   if(loadPop)closeLoad();
   hideTip();
   openThreadStart({env:currentEnv(),toast,...opts,host:opts.host||document.querySelector('.of')||undefined,
-    connect:connectComputer,
+    connect:()=>connectComputer(()=>launchThread(opts)),
     started:({source,threadId})=>{if(af.officeOpen())af.showThread(threadId,source)}});
 }
 function runOneSky(action){

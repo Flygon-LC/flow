@@ -242,7 +242,7 @@ export function createThreads(o){
     if(!awaited)return;
     const {id,source,was,until}=awaited;
     if(Date.now()>until||current?.id!==was){awaited=null;return}
-    if(threadOf(source,id)||agentOf(source,id)){awaited=null;openThread(id,source)}
+    if(threadOf(source,id)||agentOf(source,id)){awaited=null;openThread(id,source);document.querySelector('#toast')?.classList.remove('on')}
   }
   function closeThread(){if(!current)return false;current=null;o.highlight?.(null);paint();return true}
   function toggle(force){
@@ -280,7 +280,7 @@ export function createThreads(o){
 
   paint();
   return {
-    snapshot(list){sources.clear();for(const s of list||[])sources.set(s.source,s);schedule()},
+    snapshot(list){sources.clear();for(const s of list||[])sources.set(s.source,s);arrived();schedule()},
     threads(one){if(!one?.source)return;if(one.gone)sources.delete(one.source);else sources.set(one.source,one);arrived();schedule()},
     changed(){
       arrived();

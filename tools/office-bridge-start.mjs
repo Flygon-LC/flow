@@ -4,7 +4,8 @@
 //   readStartOptions(db, models)   {projects: [{id, title, folder, model?}], models: [{id, label, provider}]}: T3's
 //                                  projects, most recently used first. Folder names only, never paths, and nothing is
 //                                  read from the project folders. model: what a thread there starts on when none is picked
-//   flatModels(providers)          the enabled accounts' models (localProviders) as one list
+//   flatModels(providers)          the enabled accounts' models (localProviders) as one list; readStartOptions offers at
+//                                  most MODELS_MAX of them, the projects' own first
 //   createStarter({DatabaseSync, path, models, run})   async (action, signal) -> {ok, message, data?: {threadId}}
 import {basename} from 'node:path';
 
@@ -21,7 +22,7 @@ function rows(db, sql, ...args) {
 }
 const idOf = selection => parseModel(`${selection?.instanceId ?? ''}:${selection?.model ?? ''}`)?.id;
 
-export const flatModels = providers => (providers ?? []).flatMap(p => p.models.map(m => ({id: m.id, label: m.label, provider: p.label}))).slice(0, MODELS_MAX);
+export const flatModels = providers => (providers ?? []).flatMap(p => p.models.map(m => ({id: m.id, label: m.label, provider: p.label})));
 
 export function readStartOptions(db, models = []) {
   const known = new Set(models.map(m => m.id));
@@ -46,7 +47,11 @@ export function readStartOptions(db, models = []) {
       return {id: p.project_id, title: short(p.title, 80) || folder, folder, ...(model ? {model} : {}), _at: last.get(p.project_id)?.at ?? ''};
     })
     .sort((a, b) => b._at.localeCompare(a._at) || a.title.localeCompare(b.title));
-  return {projects: projects.slice(0, PROJECTS_MAX).map(({_at, ...p}) => p), models};
+  const offered = projects.slice(0, PROJECTS_MAX).map(({_at, ...p}) => p);
+  if (models.length <= MODELS_MAX) return {projects: offered, models};
+  const own = new Set(offered.map(p => p.model));
+  let room = MODELS_MAX - models.filter(m => own.has(m.id)).length;
+  return {projects: offered, models: models.filter(m => own.has(m.id) || room-- > 0)};
 }
 
 // A thread's title, from the action or the message's first line. It is a command argument: a leading dash must not read
@@ -54,11 +59,11 @@ export function readStartOptions(db, models = []) {
 // title can be someone else's words.
 export function titleOf(action, platform = process.platform) {
   let title = short(action.title, 160) || short(action.text.split('\n').find(line => line.trim()), 80);
-  if (platform === 'win32') title = title.replace(/["%!^&|<>()`]+/g, ' ').replace(/\\+$/, '').replace(/ +/g, ' ');
+  if (platform === 'win32') title = title.replace(/["%!^&|<>()`]+/g, ' ').replace(/ +/g, ' ').replace(/[\\\s]+$/, '');
   return title.replace(/^[-\s]+/, '').trim() || 'New thread';
 }
 
-export function createStarter({DatabaseSync, path, models = () => [], run = startThread}) {
+export function createStarter({DatabaseSync, path, models = () => [], run = startThread, platform = process.platform}) {
   const failure = message => ({ok: false, message});
   return async (action, signal) => {
     if (typeof action.text !== 'string' || !action.text.trim() || action.text.length > TEXT_MAX) return failure('The first message is empty or too long.');
@@ -72,10 +77,12 @@ export function createStarter({DatabaseSync, path, models = () => [], run = star
       } finally { db.close(); }
     } catch { return failure('Could not read T3 Code on this computer.'); }
     if (!root) return failure('That project is not in T3 Code any more.');
+    // cmd.exe would read these in the folder's path as its own syntax.
+    if (platform === 'win32' && /["%!^&|<>]/.test(root)) return failure('Windows cannot pass that project folder\'s name to T3 Code. Start this one in T3 Code.');
     const chosen = parseModel(action.model || project.model || '');
     if (action.model && (!chosen || (models().length && !models().some(m => m.id === chosen.id)))) return failure('That model is not enabled in T3 Code. Pick another one.');
     try {
-      const made = await run({path, project: root, title: titleOf(action), message: action.text, signal, ...(chosen ? {provider: chosen.instanceId, model: chosen.model} : {})});
+      const made = await run({path, project: root, title: titleOf(action, platform), message: action.text, signal, ...(chosen ? {provider: chosen.instanceId, model: chosen.model} : {})});
       return {ok: true, message: `Started in ${project.title}.`, data: {threadId: made.threadId}};
     } catch {
       // The command's own errors can include local paths or sign-in output.

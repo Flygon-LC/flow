@@ -583,7 +583,7 @@ Start a T3 thread on your own computer from anywhere in Flow. The **New thread**
 
 - **+ Thread** in the AgentFlow toolbar, or **Alt+N** anywhere outside a text field (you can change it in **Settings › Shortcuts**).
 - The **+** at the top of the threads list in the office.
-- A DevOps card: **Start a thread** in its header, or in its right-click menu. The card's title, description, checklist and links become the first message, and its project's `repos` or name picks the T3 project. If nothing matches, you choose, and Flow remembers it for that project in this browser.
+- A DevOps card: **Start a thread** in its header, or in its right-click menu. The card's title, description, checklist and links become the first message, and its project's `repos` or name picks the T3 project. If nothing matches, you choose, and Flow remembers it for that project in this browser. On a card someone shared with you, the dialog says whose it is: read the message before you start it, since your agent will act on it.
 - OneSky: "Start a thread to fix the login redirect".
 
 Write what it should work on and press **Enter**. The project you used last is already picked, and the model is the project's T3 default, or the one its newest thread uses. Change either first if you like. With the office open, the new thread opens there.

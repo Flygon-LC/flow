@@ -46,6 +46,9 @@ test('bridge options: recent projects first, folder names only, the project defa
   assert.ok(!JSON.stringify(o).includes(dir),'no paths');
   assert.equal(readStartOptions(db,models.slice(0,1)).projects[1].model,'claude:opus','a default that is no longer enabled is not used');
   assert.deepEqual(flatModels(undefined),[]);
+  // More models than are offered: a project's own model still counts, and is offered.
+  const lots=[...Array.from({length:230},(_,i)=>({id:'claude:m'+i,label:'M'+i,provider:'Claude'})),{id:'codex:gpt',label:'GPT',provider:'Codex'}],big=readStartOptions(db,lots);
+  assert.equal(big.projects[1].model,'codex:gpt');assert.equal(big.models.length,200);assert.ok(big.models.some(m=>m.id==='codex:gpt'));
 });
 
 test('bridge starter: runs in the project folder with the message on stdin, checks project and model, hides errors',async t=>{
@@ -59,6 +62,9 @@ test('bridge starter: runs in the project folder with the message on stdin, chec
   for(const bad of [{agentId:'gone',text:'x'},{agentId:'nope',text:'x'},{agentId:'flow',text:' '},{agentId:'flow',text:'x'.repeat(8001)},{agentId:'flow',text:'x',model:'claude:retired'},{agentId:'flow',text:'x',model:'junk'}])
     assert.equal((await start(bad)).ok,false,JSON.stringify(bad).slice(0,60));
   assert.equal(ran.length,2);
+  db.prepare('UPDATE projection_projects SET workspace_root=? WHERE project_id=?').run('C:\\Work\\R&D','old');
+  const windows=createStarter({DatabaseSync,path,models:()=>models,platform:'win32',run:async o=>{ran.push(o);return {threadId:'w'}}});
+  assert.equal((await windows({agentId:'old',text:'x'})).ok,false,'a folder cmd.exe would misread');assert.equal(ran.length,2);
   const failing=createStarter({DatabaseSync,path,run:async()=>{throw Error('/secret/path token=abc')}});
   const r=await failing({agentId:'flow',text:'x'});
   assert.equal(r.ok,false);assert.ok(!/secret|token/.test(r.message));
@@ -71,6 +77,7 @@ test('titles are safe as a command argument, on Windows for cmd.exe too',()=>{
   assert.equal(titleOf({title:'Fix "a" & b | 50%',text:'x'},'darwin'),'Fix "a" & b | 50%');
   assert.equal(titleOf({title:'#1 a" & calc.exe | %PATH% ^ !x! \\',text:'x'},'win32'),'#1 a calc.exe PATH x');
   assert.equal(titleOf({title:'"&"',text:'x'},'win32'),'New thread');
+  for(const end of ['foo\\&','foo\\"','foo\\ \\ &'])assert.equal(titleOf({title:end,text:'x'},'win32'),'foo','no trailing backslash to escape a quote');
 });
 
 test('the index: projects and models are cleaned, and only kept when the source can start',()=>{
@@ -93,13 +100,18 @@ test('server: a start is queued for its owner\'s source, waits for the thread id
   await assert.rejects(st.settled('bo@example.test',a.id,0),{status:404});
   const waiting=st.settled(ann,a.id,5000);st.result(ann,a.id,{ok:true,message:'Started in Flow.',data:{threadId:'t-9'}});
   assert.deepEqual([(await waiting).result.ok,(await waiting).result.threadId],[true,'t-9']);
+  const id='0f8fad5b-d9cb-469f-a165-70867728950e',one=st.start({...base,id});
+  assert.equal(one.id,'act_'+id);assert.equal(st.start({...base,id}).id,one.id);
+  assert.equal(st.recent(ann).filter(x=>x.kind==='start').length,2,'the same start sent twice is one thread');
+  assert.throws(()=>st.start({...base,id:'nope'}),{status:400});
   assert.throws(()=>st.start({...base,text:'  '}),{status:400});
   assert.throws(()=>st.start({...base,text:'x'.repeat(START_MAX+1)}),{status:400});
   assert.throws(()=>st.start({...base,model:'junk'}),{status:400});
   assert.throws(()=>st.start({...base,project:'p9'}),{status:404});
   assert.throws(()=>st.start({...base,source:'bridge:old'}),{status:409});
   assert.throws(()=>st.start({...base,owner:'bo@example.test'}),{status:409},'someone else has no such computer');
-  for(let i=0;i<4;i++)st.start(base);
+  assert.equal((await st.settled(ann,one.id,60000,()=>true)).result,undefined,'nobody is waiting any more');
+  for(let i=0;i<3;i++)st.start(base);
   assert.throws(()=>st.start(base),{status:429});
   now+=91e3;assert.throws(()=>st.start(base),{status:409},'a computer that stopped reporting');
   st.close();
@@ -109,6 +121,7 @@ test('page: a card becomes the title and message, long descriptions give way, th
   assert.equal(PAGE_MAX,START_MAX);
   const card={number:12,title:'Sign-up form',description:'Why it exists.',checklist:[{text:'Email',done:true},{text:'Name',done:false}],links:[{url:'https://example.test/pr/1'}]};
   assert.deepEqual(cardStart(card,{env:'e1'}),{title:'#12 Sign-up form',text:'Work on Flow card #12: Sign-up form\nFlow environment: e1\n\nWhy it exists.\n\nChecklist:\n- [x] Email\n- [ ] Name\n\nLinks:\n- https://example.test/pr/1'});
+  assert.match(cardStart(card,{env:'e1',id:'sh.s.c'}).text,/\nFlow environment: e1\nFlow card id: sh\.s\.c\n/);
   const long=cardStart({...card,description:'d'.repeat(8000)}).text;
   assert.ok(long.length<=START_MAX);assert.ok(long.endsWith('https://example.test/pr/1'));
   const list=[{source:'a',id:'1',title:'Notes',folder:'notes'},{source:'a',id:'2',title:'My Flow',folder:'FLOW'},{source:'b',id:'3',title:'Big Site',folder:'x'}];
@@ -120,7 +133,7 @@ test('page: a card becomes the title and message, long descriptions give way, th
 
 test('OneSky: thread requests open New thread; creating records still works',()=>{
   assert.deepEqual(parseThread('Start a thread to fix the login bug'),{text:'fix the login bug'});
-  for(const s of ['new thread','Start a new thread','open a T3 thread'])assert.deepEqual(parseThread(s),{text:''},s);
+  for(const s of ['new thread','Start a new thread','open a T3 thread','Start a thread to '])assert.deepEqual(parseThread(s),{text:''},s);
   assert.equal(parseThread('new threadbare sofa'),null);assert.equal(parseThread('show threads'),null);
   assert.deepEqual(parseRequest('start a thread: tidy the docs'),{type:'thread',text:'tidy the docs'});
   assert.equal(parseRequest('Create a card Review the thread').type,'create');

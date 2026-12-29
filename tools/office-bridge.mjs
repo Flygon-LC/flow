@@ -249,7 +249,7 @@ export async function runBridge({cfg, source, scan, respond, signal, interval = 
       if (!validId(action?.id) || jobs.has(action.id)) continue;
       const job = {action, failures: 0, next: 0};
       jobs.set(action.id, job);
-      respondQueue = respondQueue.then(async () => {
+      const run = async () => {
         if (signal.aborted) return;
         let result = {ok: false, message: 'Invalid office action.'};
         // kind: answer (Allow / Deny; also when missing), message (text), history, start (text) or stop.
@@ -270,7 +270,10 @@ export async function runBridge({cfg, source, scan, respond, signal, interval = 
           job.next = Infinity;  // The retry loop starts only if this POST fails.
           void ack(job);
         }
-      });
+      };
+      // A start can take T3 a while: it must not hold up an answer or a stop.
+      if (action.kind === 'start' && !once) void run();
+      else respondQueue = respondQueue.then(run);
     }
   }
 
@@ -544,7 +547,7 @@ export async function officeBridge(cfg, argv) {
   function refreshModelCatalog(now) {
     if (now - lastCatalogAt < 30_000) return;
     lastCatalogAt = now;
-    session.models().then(models => { if (models) modelCatalog = models; }).catch(() => {});
+    session.models().then(models => { if (models) { modelCatalog = models; startModelsAt = 0; } }).catch(() => {});
   }
   const conductor = wantConductor ? createConductor({
     DatabaseSync, path, stateFile: join(configDir(), 'office-conductor.json'),

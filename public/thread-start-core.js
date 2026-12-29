@@ -1,13 +1,14 @@
 // Starting a T3 thread from Flow, without the DOM (thread-start.js has the dialog).
-//   cardStart(card, {env, label})     {title, text}: a card as a thread's title and first message
+//   cardStart(card, {env, id})        {title, text}: a card as a thread's title and first message. id: for a card whose
+//                                     number another card may have too (one shared with you)
 //   pickProject(list, project, last)  the T3 project a Flow project's card most likely belongs in, or null
 //   parseThread(request)              "start a thread to fix the login" -> {text}, or null when it is something else
 export const START_MAX=8000,TITLE_MAX=160;
 const cut=(s,n)=>s.length<=n?s:s.slice(0,n-1).replace(/[\uD800-\uDBFF]$/,'')+'…';
 
-export function cardStart(card,{env=''}={}){
+export function cardStart(card,{env='',id=''}={}){
   const title=cut(`#${card.number} ${card.title}`,TITLE_MAX);
-  const head=`Work on Flow card #${card.number}: ${card.title}${env?`\nFlow environment: ${env}`:''}`;
+  const head=`Work on Flow card #${card.number}: ${card.title}${env?`\nFlow environment: ${env}`:''}${id?`\nFlow card id: ${id}`:''}`;
   const list=(card.checklist||[]).map(x=>`- [${x.done?'x':' '}] ${x.text}`).join('\n');
   const links=(card.links||[]).map(l=>`- ${l.url}`).join('\n');
   const tail=[list&&'Checklist:\n'+list,links&&'Links:\n'+links].filter(Boolean).join('\n\n');
@@ -29,6 +30,6 @@ export function pickProject(list,project,last){
 }
 
 export function parseThread(request){
-  const m=/^(?:please\s+)?(?:(?:start|create|open|begin|make)\s+(?:a\s+|an\s+)?(?:new\s+)?|new\s+)(?:t3\s+|agent\s+|coding\s+)?thread(?:\s*[:,–-]\s*|\s+(?:to|for|about|on|that)\s+|\s+|$)([^]*)$/i.exec(String(request||'').trim());
+  const m=/^(?:please\s+)?(?:(?:start|create|open|begin|make)\s+(?:a\s+|an\s+)?(?:new\s+)?|new\s+)(?:t3\s+|agent\s+|coding\s+)?thread(?:\s*[:,–-]\s*|\s+(?:to|for|about|on|that)(?:\s+|$)|\s+|$)([^]*)$/i.exec(String(request||'').trim());
   return m?{text:m[1].trim()}:null;
 }

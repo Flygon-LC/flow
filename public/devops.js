@@ -538,7 +538,11 @@ function cardMenu(e,id){
 // A thread on this card (thread-start.js): the card is its first message, its project picks the folder.
 function startThread(id,{from=cardEl(id),host}={}){
   const c=card(id);if(!c)return;
-  threads.start({from,host,card:c,project:db().projects.find(p=>p.id===c.project),env:envOf(c)||db().environment?.id});
+  // The first message names the card so an agent can find it. One shared with you keeps its id here (numbers can repeat);
+  // an opened shared environment is not one an agent can reach, so it is left out.
+  const l=linkOf(c),o=db().opened,shared=o||(l?.foreign?l.innerShare:l);
+  threads.start({from,host,card:c,project:db().projects.find(p=>p.id===c.project),env:o?'':envOf(c)||db().environment?.id,
+    cardId:!o&&shared?(l.foreign?l.id:c.id):'',sharedBy:shared?(o?o.ownerName||o.ownerEmail:l.ownerEmail)||'someone else':''});
 }
 function colMenu(e,col){
   const name=colName(col);

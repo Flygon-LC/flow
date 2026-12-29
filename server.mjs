@@ -1545,7 +1545,7 @@ async function officeApi(req,res){
   }
   // New threads on your own computers (lib/office.mjs start), from anywhere in the app. Signed in on the page only: an
   // API key or an owner token must never be able to start an agent on someone's machine.
-  //   GET -> {sources, others}   POST {source, project, text, title?, model?} -> action   GET /<action>?wait=<s> -> action
+  //   GET -> {sources, others}   POST {source, project, text, title?, model?, id?} -> action   GET /<action>?wait=<s> -> action
   const starting=/^\/api\/office\/threads(?:\/(act_[a-f0-9-]{36}))?$/.exec(u.pathname);
   if(starting){
     if(!trusted(req)||req.headers.authorization){res.writeHead(403);res.end();return true}
@@ -1556,8 +1556,8 @@ async function officeApi(req,res){
     res.setHeader('Cache-Control','private, no-store');
     const answer=async run=>{try{json(res,200,await run())}
       catch(e){const status=Number.isInteger(e?.status)?e.status:500;if(status===500)console.error('office start:',cloudError(e));json(res,status,{error:status===500?'Something went wrong':e.message,code:e.code||'internal'})}};
-    if(post)readJson(req,res,b=>answer(()=>officeState.start({owner:user.email,source:String(b?.source||''),project:String(b?.project||''),text:b?.text,title:b?.title,model:b?.model})));
-    else if(starting[1])await answer(()=>officeState.settled(user.email,starting[1],Math.min(25,Math.max(0,Number(u.searchParams.get('wait'))||0))*1000));
+    if(post)readJson(req,res,b=>answer(()=>officeState.start({owner:user.email,source:String(b?.source||''),project:String(b?.project||''),text:b?.text,title:b?.title,model:b?.model,id:b?.id})));
+    else if(starting[1])await answer(()=>officeState.settled(user.email,starting[1],Math.min(25,Math.max(0,Number(u.searchParams.get('wait'))||0))*1000,()=>res.destroyed));
     else await answer(()=>officeState.startable(user.email));
     return true;
   }

@@ -7,6 +7,9 @@ dialog.ts-modal{--offset:clamp(12px,40dvh - 200px,18dvh);margin:var(--offset) au
 .ts-card{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:12px;font-weight:600}
 .ts-text{width:100%;box-sizing:border-box;resize:vertical;min-height:96px;max-height:46dvh;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:14px;line-height:1.45}
 .ts-text:read-only{color:var(--muted)}
+.ts-pick[inert]{opacity:.55}
+.ts-shared{display:flex;align-items:flex-start;gap:6px;margin:0;color:var(--muted);font-size:12px;line-height:1.4}
+.ts-shared svg{flex:none;margin-top:2px}
 .ts-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .ts-pick>:only-child,.ts-none{grid-column:1/-1}
 .ts-field{min-width:0}
