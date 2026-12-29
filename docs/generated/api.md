@@ -4609,10 +4609,12 @@ A reporter on your machine (flow office bridge, or any integration) sends every 
 | `actions[].id` | string | yes |  |
 | `actions[].agentId` | string | yes |  |
 | `actions[].source` | string |  |  |
-| `actions[].kind` | enum | yes | answer: Allow / Deny (requestId, decision); message: send text as a new user turn (to a live agent, or to any thread in your threads index, idle ones too); stop: interrupt its running turn; model: switch its next turn to text, a provider:model id (the Chief of Staff picker); history: send back a page of the thread's conversation as the result's data. Treat a missing kind as answer. One of `answer`, `message`, `stop`, `model`, `history`. |
+| `actions[].kind` | enum | yes | answer: Allow / Deny (requestId, decision); message: send text as a new user turn (to a live agent, or to any thread in your threads index, idle ones too); stop: interrupt its running turn; model: switch its next turn to text, a provider:model id (the Chief of Staff picker); history: send back a page of the thread's conversation as the result's data; start: start a new thread in the project agentId with text as its first message, and send its id back as the result's data.threadId. Treat a missing kind as answer. One of `answer`, `message`, `stop`, `model`, `history`, `start`. |
 | `actions[].requestId` | string |  | answer only. |
 | `actions[].decision` | enum |  | answer only. One of `allow`, `deny`. |
-| `actions[].text` | string |  | message: what its owner wrote. model: provider:model, e.g. cursor_personal:grok-4.7. |
+| `actions[].text` | string |  | message: what its owner wrote (up to 2000 characters). start: the new thread's first message (up to 8000). model: provider:model, e.g. cursor_personal:grok-4.7. |
+| `actions[].title` | string |  | start only: the thread's title; missing for one from its message. |
+| `actions[].model` | string |  | start only: provider:model; missing for the project's default. |
 | `actions[].before` | string |  | history only: the cursor from the last page (its before); missing for the newest page. |
 | `actions[].at` | string | yes |  |
 | `actions[].result` | object |  |  |
@@ -4677,7 +4679,9 @@ Your live agents as Flow holds them (every source that reported in the last 90 s
 | `threads` | object[] | yes | Each source's thread index (office.agents.report threads), with its source. |
 | `threads[].items` | object[] |  | Up to 150, newest first. |
 | `threads[].counts` | object |  | How many threads are snoozed and settled in all (the index may list only recent ones). |
-| `threads[].can` | string[] |  | What the office may ask of any thread in it: message (a new user turn, idle threads too) and history (a page of its conversation). |
+| `threads[].can` | string[] |  | What the office may ask of any thread in it: message (a new user turn, idle threads too) and history (a page of its conversation). start: its owner may start a new thread in one of projects, from their own signed-in Flow page only. |
+| `threads[].projects` | object[] |  | With start: where a new thread can start, most recently used first (up to 100). |
+| `threads[].models` | object[] |  | With start: the models a new thread can use (up to 200). |
 | `threads[].at` | string |  |  |
 
 **Example: Yours**
@@ -4844,7 +4848,7 @@ Wait for answers to your agents' prompts
 
 `GET /api/v1/office/actions` · scope `write` · MCP tool `office_actions_wait`
 
-Long-poll for the actions taken in the 3D office on this source's agents by their owner: returns as soon as one is queued, or an empty list after wait seconds (0 to 30; 0 answers at once). kind answer is Allow / Deny on pending.requestId (a missing kind is answer); message is text to send as a new user turn; stop interrupts its running turn; model switches its next turn to text (provider:model). Each only for agents whose can lists that kind. Each action is delivered once (here or in the office.agents.report answer). Check the agent is still the same and still yours, carry it out, then send the result with office.actions.result.
+Long-poll for the actions taken in the 3D office on this source's agents by their owner: returns as soon as one is queued, or an empty list after wait seconds (0 to 30; 0 answers at once). kind answer is Allow / Deny on pending.requestId (a missing kind is answer); message is text to send as a new user turn; stop interrupts its running turn; model switches its next turn to text (provider:model); start starts a new thread in the project agentId. Each only for agents (start: a thread index) whose can lists that kind. Each action is delivered once (here or in the office.agents.report answer). Check the agent is still the same and still yours, carry it out, then send the result with office.actions.result.
 
 **Input**
 
@@ -4861,10 +4865,12 @@ Long-poll for the actions taken in the 3D office on this source's agents by thei
 | `actions[].id` | string | yes |  |
 | `actions[].agentId` | string | yes |  |
 | `actions[].source` | string |  |  |
-| `actions[].kind` | enum | yes | answer: Allow / Deny (requestId, decision); message: send text as a new user turn (to a live agent, or to any thread in your threads index, idle ones too); stop: interrupt its running turn; model: switch its next turn to text, a provider:model id (the Chief of Staff picker); history: send back a page of the thread's conversation as the result's data. Treat a missing kind as answer. One of `answer`, `message`, `stop`, `model`, `history`. |
+| `actions[].kind` | enum | yes | answer: Allow / Deny (requestId, decision); message: send text as a new user turn (to a live agent, or to any thread in your threads index, idle ones too); stop: interrupt its running turn; model: switch its next turn to text, a provider:model id (the Chief of Staff picker); history: send back a page of the thread's conversation as the result's data; start: start a new thread in the project agentId with text as its first message, and send its id back as the result's data.threadId. Treat a missing kind as answer. One of `answer`, `message`, `stop`, `model`, `history`, `start`. |
 | `actions[].requestId` | string |  | answer only. |
 | `actions[].decision` | enum |  | answer only. One of `allow`, `deny`. |
-| `actions[].text` | string |  | message: what its owner wrote. model: provider:model, e.g. cursor_personal:grok-4.7. |
+| `actions[].text` | string |  | message: what its owner wrote (up to 2000 characters). start: the new thread's first message (up to 8000). model: provider:model, e.g. cursor_personal:grok-4.7. |
+| `actions[].title` | string |  | start only: the thread's title; missing for one from its message. |
+| `actions[].model` | string |  | start only: provider:model; missing for the project's default. |
 | `actions[].before` | string |  | history only: the cursor from the last page (its before); missing for the newest page. |
 | `actions[].at` | string | yes |  |
 | `actions[].result` | object |  |  |
@@ -4936,7 +4942,7 @@ The reporter carried out (or could not carry out) an action from office.actions.
 | `id` | string | yes | The action id (act_…). |
 | `ok` | boolean | yes |  |
 | `message` | string |  | e.g. "Approved in T3". |
-| `data` | object | null |  | history only: the page, {items, before, more}, oldest first. Each item: id (stable within the thread, up to 80 characters, so pages merge), role (user, assistant, reasoning or tool), text (up to 4000 characters), title (a tool call or reasoning summary, up to 200), detail (a tool's short result, up to 600), status, at, turn. Up to 60 items and 64 KB; masked again. before: the cursor for the page before this one; more: there is one. Delivered to the owner's open office and never stored. |
+| `data` | object | null |  | start: {threadId}, the thread it started. history: the page, {items, before, more}, oldest first. Each item: id (stable within the thread, up to 80 characters, so pages merge), role (user, assistant, reasoning or tool), text (up to 4000 characters), title (a tool call or reasoning summary, up to 200), detail (a tool's short result, up to 600), status, at, turn. Up to 60 items and 64 KB; masked again. before: the cursor for the page before this one; more: there is one. Delivered to the owner's open office and never stored. |
 
 **Output**
 
@@ -4946,10 +4952,12 @@ The reporter carried out (or could not carry out) an action from office.actions.
 | `action.id` | string | yes |  |
 | `action.agentId` | string | yes |  |
 | `action.source` | string |  |  |
-| `action.kind` | enum | yes | answer: Allow / Deny (requestId, decision); message: send text as a new user turn (to a live agent, or to any thread in your threads index, idle ones too); stop: interrupt its running turn; model: switch its next turn to text, a provider:model id (the Chief of Staff picker); history: send back a page of the thread's conversation as the result's data. Treat a missing kind as answer. One of `answer`, `message`, `stop`, `model`, `history`. |
+| `action.kind` | enum | yes | answer: Allow / Deny (requestId, decision); message: send text as a new user turn (to a live agent, or to any thread in your threads index, idle ones too); stop: interrupt its running turn; model: switch its next turn to text, a provider:model id (the Chief of Staff picker); history: send back a page of the thread's conversation as the result's data; start: start a new thread in the project agentId with text as its first message, and send its id back as the result's data.threadId. Treat a missing kind as answer. One of `answer`, `message`, `stop`, `model`, `history`, `start`. |
 | `action.requestId` | string |  | answer only. |
 | `action.decision` | enum |  | answer only. One of `allow`, `deny`. |
-| `action.text` | string |  | message: what its owner wrote. model: provider:model, e.g. cursor_personal:grok-4.7. |
+| `action.text` | string |  | message: what its owner wrote (up to 2000 characters). start: the new thread's first message (up to 8000). model: provider:model, e.g. cursor_personal:grok-4.7. |
+| `action.title` | string |  | start only: the thread's title; missing for one from its message. |
+| `action.model` | string |  | start only: provider:model; missing for the project's default. |
 | `action.before` | string |  | history only: the cursor from the last page (its before); missing for the newest page. |
 | `action.at` | string | yes |  |
 | `action.result` | object |  |  |

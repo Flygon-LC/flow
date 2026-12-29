@@ -168,7 +168,7 @@ export function openBridgeDialog({env,envName,sources,openProjects}){
     const connected=next.find(s=>s.source===connectedSource)||next.find(s=>!baseline.has(s.source));
     connectedSource=connected?.source;
     status.classList.toggle('connected',!!connected);
-    const label=connected?`Connected: ${connected.agents} ${connected.agents===1?'agent':'agents'} from ${connected.source}`:'Waiting for your agents…';
+    const label=connected?`Connected: ${connected.agents===undefined?'':`${connected.agents} ${connected.agents===1?'agent':'agents'} from `}${connected.source}`:'Waiting for your agents…';
     if(status.lastElementChild.textContent!==label)status.lastElementChild.textContent=label;
   }
   os.value=detectSystem();

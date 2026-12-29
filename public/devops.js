@@ -37,6 +37,8 @@ let selected=null,sortable=null,pop=null,pending=null,reveal=false,painted=false
 let paintLinkPrompt=()=>{};
 // Chat (chat.js): chat.on() while it is available; chat.send(card id) attaches a card to a message.
 let chat={on:()=>false,send:()=>{}};
+// New threads on the user's own computer (thread-start.js): threads.on() while signed in; threads.start({card, …}).
+let threads={on:()=>false,start:()=>{}};
 const edited=new WeakSet();
 
 const db=()=>store.db,dv=()=>store.db.devops,card=id=>dv().cards.find(c=>c.id===id);
@@ -179,7 +181,7 @@ function sortItems(col){
 }
 const byPerson=c=>[...c.assignees.reduce((m,a)=>{if(nodeById(a.node))m.set(a.node,[...(m.get(a.node)||[]),a.role]);return m},new Map())];
 
-export function mount(opts){rerender=opts.rerender;openItem=opts.openItem||openItem;openAgent=opts.openAgent||openAgent;toast=opts.toast||toast;chat=opts.chat||chat;
+export function mount(opts){rerender=opts.rerender;openItem=opts.openItem||openItem;openAgent=opts.openAgent||openAgent;toast=opts.toast||toast;chat=opts.chat||chat;threads=opts.threads||threads;
   paintLinkPrompt=opts.paintLinkPrompt||paintLinkPrompt;
   const el=$('#devopsView');
   el.addEventListener('click',e=>{
@@ -524,6 +526,7 @@ function cardMenu(e,id){
       ...prc.shown.map(p=>({label:p.name,checked:c.project===p.id,run:edit(id,y=>{y.project=p.id})})),...(prc.more?more('More projects in the card…'):[])]},
     // Delegating is one's own data (AgentFlow), so it works on shared cards too, as in the card.
     ac&&{label:'Delegate to agent',icon:'bot',items:[...ac.shown.map(a=>({label:a.name,checked:on.has(a.id),run(){const x=card(id);if(x)setAgents(x,on.has(a.id)?[...on].filter(v=>v!==a.id):[...on,a.id])}})),...(ac.more?more('More agents in the card…'):[])]},
+    threads.on()&&{label:'Start a thread…',icon:'terminal',run:()=>startThread(id)},
     '-',
     chat.on()&&!lender&&{label:'Send in chat',icon:'send',run:()=>chat.send(id)},
     {label:'Copy link',icon:'link',run:()=>copyText(location.href.split('#')[0]+cardHash(c),`Link to #${c.number} copied`)},
@@ -531,6 +534,15 @@ function cardMenu(e,id){
     '-',
     !l&&{label:'Delete card',icon:'trash',danger:true,key:keyLabel('devops.delete'),run:()=>remove(id)},
   ].filter(Boolean),{label:`Card #${c.number}: ${c.title}`});
+}
+// A thread on this card (thread-start.js): the card is its first message, its project picks the folder.
+function startThread(id,{from=cardEl(id),host}={}){
+  const c=card(id);if(!c)return;
+  // The first message names the card so an agent can find it. One shared with you keeps its id here (numbers can repeat);
+  // an opened shared environment is not one an agent can reach, so it is left out.
+  const l=linkOf(c),o=db().opened,shared=o||(l?.foreign?l.innerShare:l);
+  threads.start({from,host,card:c,project:db().projects.find(p=>p.id===c.project),env:o?'':envOf(c)||db().environment?.id,
+    cardId:!o&&shared?(l.foreign?l.id:c.id):'',sharedBy:shared?(o?o.ownerName||o.ownerEmail:l.ownerEmail)||'someone else':''});
 }
 function colMenu(e,col){
   const name=colName(col);
@@ -663,7 +675,7 @@ function cardDetailHtml(c,{labelForm,host,openItem,openAgent}){
   const done=c.checklist.filter(x=>x.done).length,total=c.checklist.length;
   return `<div class="ihead cd-h"><span class="k dv-k">${icon('branch')}</span><strong>#${c.number}</strong>${sharedChip(c)}<span class="cd-col">${esc(colName(c.column))}</span>${isSnoozed(c)?`<span class="cd-snz" data-tip="${esc(snoozeTip(c))}">${icon('clock',12)}Snoozed until ${esc(wakeText(c.snoozedUntil))}</span>`:''}<span class="sp"></span>
     ${c.column==='uat'&&ed?`<button type="button" class="txt approve" data-dc="approve" data-tip="Testing passed: approve and move to Done (completed)">${icon('check',13)}Approve</button>`:''}
-    ${ed?ib('clock',isSnoozed(c)?`${snoozeTip(c)}\nChange or unsnooze`:'Snooze\nHide this card until a later time',{attrs:'data-dc="snooze" aria-haspopup="menu"'}):''}${!host&&chat.on()?ib('send','Send in chat\nTo a OneProfileID friend, as a link to this card',{attrs:'data-dc="chat"'}):''}${l?'':ib('trash','Delete card',{key:keyLabel('devops.delete'),cls:'danger',attrs:'data-dc="delete"'})}${ib('x','Close',{key:keyLabel('global.escape'),attrs:'data-dc="close"'})}</div>
+    ${ed?ib('clock',isSnoozed(c)?`${snoozeTip(c)}\nChange or unsnooze`:'Snooze\nHide this card until a later time',{attrs:'data-dc="snooze" aria-haspopup="menu"'}):''}${threads.on()?ib('terminal','Start a thread\nWork on this card in T3 Code, on your computer',{attrs:'data-dc="thread"'}):''}${!host&&chat.on()?ib('send','Send in chat\nTo a OneProfileID friend, as a link to this card',{attrs:'data-dc="chat"'}):''}${l?'':ib('trash','Delete card',{key:keyLabel('devops.delete'),cls:'danger',attrs:'data-dc="delete"'})}${ib('x','Close',{key:keyLabel('global.escape'),attrs:'data-dc="close"'})}</div>
     <form id="dedit" class="cd-grid" autocomplete="off"><div class="cd-main ibody">${sharedNote(c)}
     <label for="dc-title">Title</label>${clash(c,'title')}<input id="dc-title" class="cd-title" maxlength="200" required value="${esc(c.title)}"${ro}>
     <label for="dc-desc">Description</label>${clash(c,'description')}<textarea id="dc-desc" rows="9" maxlength="8000" placeholder="${ed?'Why this card exists, what should be delivered':''}"${ro}>${esc(c.description)}</textarea>
@@ -755,6 +767,7 @@ function createCardEditor(id,{host,from,onClose,openItem,openAgent,openLink}){
     if(b.dataset.officeCardLink){editor.openLink(b.dataset.officeCardLink);return}
     if(b.dataset.dcAgent){editor.openAgent?.(b.dataset.dcAgent);return}
     if(b.dataset.dc==='snooze'){openMenu(b,snoozeItems(c.id),{label:`Snooze #${c.number}`,align:'end'});return}
+    if(b.dataset.dc==='thread'){startThread(c.id,{from:b,host});return}
     if(b.dataset.dc==='labelNew'){editor.labelForm=!editor.labelForm;$('#dc-newrow').hidden=!editor.labelForm;b.setAttribute('aria-expanded',editor.labelForm);if(editor.labelForm)$('#dc-newlabel')?.focus();return}
     if(b.dataset.chkdel){change(()=>{c.checklist=c.checklist.filter(x=>x.id!==b.dataset.chkdel);touch(c)});return}
     if(b.dataset.ldel){change(()=>{c.links=c.links.filter(x=>x.id!==b.dataset.ldel);touch(c)});return}

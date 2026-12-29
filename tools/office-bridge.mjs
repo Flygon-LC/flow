@@ -8,7 +8,8 @@ import {createCodexScanner} from './office-bridge-codex.mjs';
 import {createT3Usage, sumUsage} from './office-bridge-usage.mjs';
 import {createClaudeScanner} from './office-bridge-claude.mjs';
 import {createT3PromptDetector, createT3Responder, createT3Session, defaultT3Db, loadSqlite, readT3, respondT3, short, stopT3} from './office-bridge-t3.mjs';
-import {CONDUCTOR_AGENT, createConductor} from './office-bridge-conductor.mjs';
+import {CONDUCTOR_AGENT, createConductor, localProviders} from './office-bridge-conductor.mjs';
+import {createStarter, flatModels, readStartOptions} from './office-bridge-start.mjs';
 import {createLiveWatcher, liveFromTranscript, readRunningLive, readThreads} from './office-bridge-threads.mjs';
 import {transcriptText} from '../lib/office-mask.mjs';
 
@@ -248,27 +249,31 @@ export async function runBridge({cfg, source, scan, respond, signal, interval = 
       if (!validId(action?.id) || jobs.has(action.id)) continue;
       const job = {action, failures: 0, next: 0};
       jobs.set(action.id, job);
-      respondQueue = respondQueue.then(async () => {
+      const run = async () => {
         if (signal.aborted) return;
         let result = {ok: false, message: 'Invalid office action.'};
-        // kind: answer (Allow / Deny; also when missing), message (text) or stop.
+        // kind: answer (Allow / Deny; also when missing), message (text), history, start (text) or stop.
         const kind = action.kind ?? 'answer';
         const valid = kind === 'answer' ? validId(action.requestId, 300)
           : kind === 'message' ? typeof action.text === 'string' && action.text.trim() !== '' && action.text.length <= 2000
+          : kind === 'start' ? typeof action.text === 'string' && action.text.trim() !== '' && action.text.length <= 8000
           : kind === 'history' ? action.before === undefined || (typeof action.before === 'string' && action.before.length <= 200)
           : kind === 'stop';
         if (validId(action.agentId) && valid && (action.source === undefined || action.source === source)) {
           try { result = await respond({...action, kind}, signal); }
           catch { result = {ok: false, message: 'Could not reach the local agent.'}; }
         }
-        // Messages and stops are logged with the agent and the outcome, never the message's text.
+        // Messages, starts and stops are logged with the agent and the outcome, never the message's text.
         if (kind !== 'history' || !result.ok) log('office bridge: ' + (kind === 'answer' ? '' : `${kind} for ${short(action.agentId, 120)}: ${result.ok ? 'ok' : 'failed'}: `) + result.message);
         job.result = result;
         if (!once) {
           job.next = Infinity;  // The retry loop starts only if this POST fails.
           void ack(job);
         }
-      });
+      };
+      // A start can take T3 a while: it must not hold up an answer or a stop.
+      if (action.kind === 'start' && !once) void run();
+      else respondQueue = respondQueue.then(run);
     }
   }
 
@@ -375,6 +380,9 @@ export function conductorResponder(conductor, respond, {DatabaseSync, path, disp
     return respond(action, signal);
   };
 }
+
+// A start is for a project, not for an agent: it goes to the starter before anything looks its id up.
+export const startResponder = (starter, respond) => (action, signal) => action.kind === 'start' ? starter(action, signal) : respond(action, signal);
 
 // Live steps between reports (docs/concepts/12-office.md "Live steps, threads and history"): every write to T3's
 // database is noticed within pollMs; debounceMs after the last one (at most maxWaitMs while it keeps streaming, and
@@ -539,7 +547,7 @@ export async function officeBridge(cfg, argv) {
   function refreshModelCatalog(now) {
     if (now - lastCatalogAt < 30_000) return;
     lastCatalogAt = now;
-    session.models().then(models => { if (models) modelCatalog = models; }).catch(() => {});
+    session.models().then(models => { if (models) { modelCatalog = models; startModelsAt = 0; } }).catch(() => {});
   }
   const conductor = wantConductor ? createConductor({
     DatabaseSync, path, stateFile: join(configDir(), 'office-conductor.json'),
@@ -551,7 +559,19 @@ export async function officeBridge(cfg, argv) {
   }) : null;
   // Your T3 thread index (owner only in Flow), from the same database.
   const withDb = fn => { const db = new DatabaseSync(path, {readOnly: true}); try { db.exec('PRAGMA busy_timeout=200'); return fn(db); } finally { db.close(); } };
-  const threadsOut = existsSync(path) ? createThreadsOut({read: () => withDb(db => readThreads(db))}) : null;
+  // With it, while T3 is running here: the projects and models a new thread can start with. The settings behind the
+  // model list are read again at most every 30 seconds.
+  let startModels = [], startModelsAt = 0;
+  const modelsNow = () => {
+    if (Date.now() - startModelsAt > 30_000) { startModelsAt = Date.now(); startModels = flatModels(localProviders(path, '', modelCatalog)); }
+    return startModels;
+  };
+  const canStart = () => existsSync(join(dirname(path), 'server-runtime.json'));
+  const starter = createStarter({DatabaseSync, path, models: modelsNow});
+  const threadsOut = existsSync(path) ? createThreadsOut({read: () => withDb(db => {
+    const index = readThreads(db);
+    return canStart() ? {...index, can: [...index.can, 'start'], ...readStartOptions(db, modelsNow())} : index;
+  })}) : null;
   let detector, promptTimer, warmTimer, liveStream, liveWatcher;
   if (!values.once && !values['dry-run'] && existsSync(path)) {
     liveWatcher = createLiveWatcher(DatabaseSync, path);
@@ -592,9 +612,9 @@ export async function officeBridge(cfg, argv) {
         // The T3 agents in it (Claude Code and Codex CLI sessions get their live field with each report only).
         liveStream?.reported(payload.agents.filter(agent => / · T3$/.test(agent.hostLabel ?? '')));
       },
-      respond: conductorResponder(conductor, createT3Responder(DatabaseSync, path, (...args) => respondT3(...args, dispatch), {
+      respond: startResponder(starter, conductorResponder(conductor, createT3Responder(DatabaseSync, path, (...args) => respondT3(...args, dispatch), {
         stop: (...args) => stopT3(...args, dispatch),
-      }), {DatabaseSync, path, dispatch}),
+      }), {DatabaseSync, path, dispatch})),
       scan: async () => {
         const now = Date.now();
         let data;
@@ -608,8 +628,8 @@ export async function officeBridge(cfg, argv) {
           data = {agents: new Map(), nativeIds: new Set()};
         }
         let chief = null;
+        if (threadsOut && !values['dry-run']) refreshModelCatalog(now);
         if (conductor) {
-          refreshModelCatalog(now);
           try { await conductor.ensure(controller.signal); chief = conductor.entry(host, {catalog: true}); }
           catch { chief = null; }
         }

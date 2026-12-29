@@ -232,11 +232,25 @@ Your T3 threads are in the office too, like T3's own sidebar. Press **Y** (or th
 
 - **Open one.** Click a row: a chat panel slides down from the top of the office, laid out like a T3 thread. Your messages and its replies, its reasoning as a **Thinking** line you can open, its tool steps grouped ("Ran 2 commands and used 1 tool", open it for each), and a pending approval with **Allow** and **Deny**. While it works, its thinking and tool steps stream in as they happen. Scroll up for older messages. **Esc**, **Y** or the close button closes it. Office keys pause while you type.
 - **Talk to it.** The box at the bottom sends a message: **Enter** sends, **Shift+Enter** is a new line. It works on idle threads too: T3 starts a new turn there. **Stop** interrupts a running turn.
+- **Start one.** Press **+** at the top of the list. See [Start a thread](#start-a-thread).
 - **Find it in the office.** Hovering a row whose thread is a live agent at a desk highlights it in the office; **Show in office** walks you there and opens its panel.
 - **Live steps over agents.** Your own agents' panels and your Chief of Staff's bubble show what they are doing while they work: "Thinking: checking UAT cards…" over your Chief, then its reply in gold.
 - **Private.** The list, the history and the live steps are yours only: they are sent to your own signed-in Flow pages and never to anyone else, not the environment's owner and not someone who can see the project. History is fetched from your reporter when you open a thread and is not stored in Flow.
 
 Threads come from your reporter: `flow office bridge` and other reporters that send `threads` (see [Live steps, threads and history](#live-steps-threads-and-history)). Without one, the list says how to connect your agents.
+
+### Start a thread
+
+Start a T3 thread on your own computer from anywhere in Flow. The **New thread** dialog opens from:
+
+- **+ Thread** in the AgentFlow toolbar, or **Alt+N** anywhere outside a text field (you can change it in **Settings › Shortcuts**).
+- The **+** at the top of the threads list in the office.
+- A DevOps card: **Start a thread** in its header, or in its right-click menu. The card's title, description, checklist and links become the first message, and its project's `repos` or name picks the T3 project. If nothing matches, you choose, and Flow remembers it for that project in this browser. On a card someone shared with you, the dialog says whose it is: read the message before you start it, since your agent will act on it.
+- OneSky: "Start a thread to fix the login redirect".
+
+Write what it should work on and press **Enter**. The project you used last is already picked, and the model is the project's T3 default, or the one its newest thread uses. Change either first if you like. With the office open, the new thread opens there.
+
+Only you can start threads, only on your own computers, and only from a signed-in Flow page: an API key cannot. The computer needs T3 Code running and a `flow office bridge` recent enough to offer it. If it is older, the dialog names the computer and how to update it.
 
 ## Who sees what
 
@@ -346,6 +360,7 @@ These are for the owner only, always: Flow sends them to that person's own signe
 - **`threads`** on a report: the person's recent threads on that source, as their T3 sidebar shows them: `{items, counts: {snoozed, settled}, can}`. Each item is `{id, title, project, state, updatedAt, branch, unread}`: `id` is the thread's agent id when it runs, so a working thread and its live agent are the same; `state` is `working`, `waiting`, `woke`, `done`, `snoozed` or `settled`. Up to 150 items. `counts` are the totals, which can be more than the items listed. `can` lists what the office may ask of any thread in it: `message` (a new user turn, on idle threads too) and `history`. Send `threads` when it changes and now and then: a report without it keeps the last one, `null` clears it.
 - **`history` actions.** When the owner opens a thread, `office.actions.wait` delivers `{id, agentId, kind: "history", before?, at}` for a thread in the index (or a live agent whose `can` lists `history`). Answer with `office.actions.result` and `data: {items, before, more}`: a page of the conversation, oldest first, up to 60 items and 64 KB. Each item has a `role` (`user`, `assistant`, `reasoning` or `tool`), `text` (up to 4000 characters), and optionally `id` (stable within the thread, up to 80 characters, so pages merge), `title` (a reasoning summary or a tool call such as `Run: npm test`), `detail` (a tool's short result, up to 600 characters), `status` and `at`. `before` is your cursor for the page before this one (sent back as `before` when the owner scrolls up), and `more` says there is one. A page too large is cut harder (texts to 1000, then 300 characters) and otherwise refused with 413. Flow passes the page to the owner's open office and does not store it. History requests are limited to 6 per thread in a burst (then one every 2 seconds) and 20 per person (then one a second).
 - **Messages to any thread.** A `message` action can be for any thread in the source's index, not only a live agent: send it to that thread (T3's `t3 thread send` starts a turn on an idle thread). Check that the thread is still there first. `stop` stays for live agents whose `can` lists it.
+- **`start` actions.** List `"start"` in the index's `can` and send `projects` (`{id, title, folder, model}`, most recently used first; `folder` is the last part of the path, never the whole path) and `models` (`{id, label, provider}`, `id` as `provider:model`). `office.actions.wait` then delivers `{id, agentId, kind: "start", text, title?, model?, at}`, where `agentId` is the project's id. Start the thread with `text` as its first message and answer with `data: {threadId}`. The message is as private as any other: never log it.
 
 ### Activity kinds
 

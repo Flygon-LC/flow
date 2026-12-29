@@ -14,6 +14,7 @@ const examples=[
   ['calendar','Schedule a milestone tomorrow','Add a milestone First preview tomorrow'],
   ['note','Add a note to the mind map','Add a note '],
   ['bot','Draft an agent','Create an agent '],
+  ['terminal','Start a thread on your computer','Start a thread to '],
 ];
 const guide='https://github.com/aribradshaw/OneSky';
 const setupLink=`<a href="${guide}" target="_blank" rel="noopener noreferrer">OneSky setup guide ${icon('external',12)}</a>`;
@@ -82,6 +83,8 @@ export function openOneSky({from,run,toast,office,chat}){
     }else if(intent.type==='view'){
       if(views.includes(intent.view))html=row(actions.push(intent)-1,intent.view.icon,'Open '+intent.view.label);
       else{html='<p role="status">Chat is unavailable here.</p>';go.disabled=true}
+    }else if(intent.type==='thread'){
+      html=row(actions.push(intent)-1,'terminal','New thread','Runs in T3 Code on your computer. Pick the project next.');
     }else if(intent.type==='create'){
       const target=creationTarget(store.db,user,intent),[label,ic]=kinds[intent.kind];
       if(target.error){html=`<p role="status">${esc(target.error)}</p>`;go.disabled=true}
@@ -107,7 +110,7 @@ export function openOneSky({from,run,toast,office,chat}){
   function all(){
     page('<h3>Open a view</h3><div class="sky-quick"></div><h3>Search and create</h3><div class="sky-commands"></div>');
     work.querySelector('.sky-quick').innerHTML=views.map(v=>`<button type="button" data-pick="${actions.push({type:'view',view:v})-1}">${icon(v.icon,14)}${v.label}</button>`).join('');
-    work.querySelector('.sky-commands').innerHTML=['Find ','Open card #','Show blocked cards','Show overdue cards','What’s due today?',...Object.values(kinds).map(([label])=>'Create '+label+' ')].map(text=>
+    work.querySelector('.sky-commands').innerHTML=['Find ','Open card #','Show blocked cards','Show overdue cards','What’s due today?','Start a thread to ',...Object.values(kinds).map(([label])=>'Create '+label+' ')].map(text=>
       `<button type="button" class="txt" data-pick="${actions.push({text})-1}">${esc(text)}</button>`).join('');
   }
   function create(plan){
@@ -141,7 +144,8 @@ export function openOneSky({from,run,toast,office,chat}){
   function choose(action){
     if(!action)return;
     stopVoice();
-    if(action.text){input.value=action.text;paint();input.focus();input.setSelectionRange(input.value.length,input.value.length)}
+    // Examples only fill the box. A thread request also has text, but it is ready to run.
+    if(action.text&&!action.type){input.value=action.text;paint();input.focus();input.setSelectionRange(input.value.length,input.value.length)}
     else if(action.type==='create')create(action);
     else finish(action);
   }
@@ -177,7 +181,7 @@ export function openOneSky({from,run,toast,office,chat}){
       case 'voice':voice();break;
       case 'go':{
         const action=actions[0],intent=parseRequest(input.value);
-        if(intent.type==='view'||intent.type==='create'||actions.length===1&&intent.open)choose(action);
+        if(intent.type==='view'||intent.type==='create'||intent.type==='thread'||actions.length===1&&intent.open)choose(action);
         else work.querySelector('[data-pick]')?.focus();
         break;
       }

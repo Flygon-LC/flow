@@ -3,18 +3,20 @@
 // click one: messages, reasoning ("Thinking"), tool steps, a pending approval, and a box to talk to it. Your Chief of
 // Staff is pinned first. Only you get any of this: the server sends threads, live steps and history to your own page.
 //
-//   const th=createThreads({root, meKey(), live() -> Map(member -> agents), post(body) -> POST steer (message, stop,
+//   const th=createThreads({root, meKey(), live() -> Map(member -> agents), startThread(from)? -> the New thread dialog, post(body) -> POST steer (message, stop,
 //     history), toast(msg, bad), highlight(agentId|null), show(agentId, source), decide(agent, decision), answerOf(agent)})
 //   th.snapshot(list)     the snapshot's threads ([{source, items, counts, can}])
 //   th.threads(one)       a threads event: one source's index (gone: true when the source left)
 //   th.changed()          your live agents changed (an agents or live event): rows and the open thread follow
 //   th.result(action)     a result event; true when it was a history page or a message sent from here
 //   th.toggle() / th.isOpen() / th.openThread(id, source) / th.closeThread()
+//   th.openWhenListed(id, source)   a thread just started from Flow: opened once its source lists it
 //   th.escape(target)     Esc: closes the thread, then the sidebar -> true when it did something
 //   th.key(e)             Y toggles -> true when it took the key
 //   th.dispose()
 import {icon} from './icons.js';
 import {esc} from './ui.js';
+import {keyLabel} from './shortcuts.js';
 import {STATE_LABEL,blocksOf,liveLine,mergeItems,projectHue,relTime,sectionsOf} from './office-threads-core.js';
 
 const OPEN_KEY='flow.office.threads',MESSAGE_MAX=2000,HISTORY_MS=15000,REFRESH_MS=8000;
@@ -27,7 +29,7 @@ export function createThreads(o){
   if(typeof document!=='undefined'&&!document.querySelector('link[data-office-threads]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/office-threads.css';l.dataset.officeThreads='';document.head.append(l)}
   const sources=new Map(),pages=new Map(),waits=new Map(),early=new Map(),sent=new Map(),seen=new Set(),expanded=new Set();
   const collapsed={snoozed:true,settled:true};
-  let open=false,query='',current=null,raf=0,disposed=false,lastPaint='',refreshAt=0,wasWorking=false;
+  let open=false,query='',current=null,awaited=null,raf=0,disposed=false,lastPaint='',refreshAt=0,wasWorking=false;
   try{open=localStorage.getItem(OPEN_KEY)==='1'}catch{}
 
   // ---------- the DOM: a header button, the sidebar and the sheet ----------
@@ -36,7 +38,7 @@ export function createThreads(o){
   const top=o.root.querySelector('.of-top'),anchor=top?.querySelector('[data-of="controls"]');
   (anchor?.parentElement||top)?.insertBefore(button,anchor||null);
   const side=document.createElement('aside');side.className='of-th';side.setAttribute('aria-label','Threads');
-  side.innerHTML=`<div class="of-th-head"><b>Threads</b><span class="sp"></span><button type="button" class="ib" data-th-act="close" aria-label="Hide threads (Y)">${icon('x',14)}</button></div>
+  side.innerHTML=`<div class="of-th-head"><b>Threads</b><span class="sp"></span>${o.startThread?`<button type="button" class="ib" data-th-act="new" aria-label="New thread" data-tip="New thread" data-key="${esc(keyLabel('global.thread'))}">${icon('plus',14)}</button>`:''}<button type="button" class="ib" data-th-act="close" aria-label="Hide threads (Y)">${icon('x',14)}</button></div>
     <label class="of-th-search">${icon('filter',13)}<input type="search" placeholder="Search threads" aria-label="Search threads" autocomplete="off"></label>
     <div class="of-th-list" role="list"></div>`;
   const sheet=document.createElement('section');sheet.className='of-ts';sheet.setAttribute('aria-label','Thread');sheet.setAttribute('aria-hidden','true');
@@ -233,6 +235,15 @@ export function createThreads(o){
     if(!pg||!pg.items.length||Date.now()-(pg.at||0)>2000){refreshAt=Date.now();loadNewest(source,id).then(()=>{const p=pages.get(keyOf(source,id));if(p)p.at=Date.now();if(current?.id===id)paintSheet({toBottom:true})})}
     requestAnimationFrame(()=>{if(!input.disabled)input.focus({preventScroll:true})});
   }
+  // A thread started from Flow: its first report can be a few seconds away. Someone who opened another thread
+  // meanwhile, or waited too long, keeps what they have.
+  function openWhenListed(id,source){awaited={id,source,was:current?.id,until:Date.now()+30000};arrived()}
+  function arrived(){
+    if(!awaited)return;
+    const {id,source,was,until}=awaited;
+    if(Date.now()>until||current?.id!==was){awaited=null;return}
+    if(threadOf(source,id)||agentOf(source,id)){awaited=null;openThread(id,source);document.querySelector('#toast')?.classList.remove('on')}
+  }
   function closeThread(){if(!current)return false;current=null;o.highlight?.(null);paint();return true}
   function toggle(force){
     open=force===undefined?!open:!!force;
@@ -247,6 +258,7 @@ export function createThreads(o){
     const show=e.target.closest('[data-th-show]');if(show){e.stopPropagation();o.show?.(show.dataset.thShow,show.dataset.thSrc);return}
     const row=e.target.closest('[data-th-open]');if(row){const id=row.dataset.thOpen,src=row.dataset.thSrc;if(current?.id===id&&current.source===src)closeThread();else openThread(id,src);return}
     const fold=e.target.closest('[data-th-fold]');if(fold){collapsed[fold.dataset.thFold]=!collapsed[fold.dataset.thFold];paint();return}
+    const fresh=e.target.closest('[data-th-act="new"]');if(fresh){o.startThread(fresh);return}
     if(e.target.closest('[data-th-act="close"]'))toggle(false);
   });
   side.addEventListener('pointerover',e=>{const r=e.target.closest('[data-th-agent]');o.highlight?.(r?r.dataset.thAgent:null)});
@@ -268,9 +280,10 @@ export function createThreads(o){
 
   paint();
   return {
-    snapshot(list){sources.clear();for(const s of list||[])sources.set(s.source,s);schedule()},
-    threads(one){if(!one?.source)return;if(one.gone)sources.delete(one.source);else sources.set(one.source,one);schedule()},
+    snapshot(list){sources.clear();for(const s of list||[])sources.set(s.source,s);arrived();schedule()},
+    threads(one){if(!one?.source)return;if(one.gone)sources.delete(one.source);else sources.set(one.source,one);arrived();schedule()},
     changed(){
+      arrived();
       if(current){
         // A turn that just finished (or a new one): the newest page again, so its reply shows in full. While it works,
         // every few seconds as its steps complete.
@@ -285,7 +298,7 @@ export function createThreads(o){
       if(a?.kind==='message')for(const l of sent.values())for(const m of l)if(m.id===a.id){m.state=a.result?.ok?'done':'failed';m.result=a.result?.message;m.error=a.result?.message;schedule();return true}
       return false;
     },
-    toggle,isOpen:()=>open,openThread,closeThread,
+    toggle,isOpen:()=>open,openThread,openWhenListed,closeThread,
     escape(target){
       if(current&&(sheet.contains(target)||!target?.closest?.('input,textarea'))){closeThread();o.root.focus({preventScroll:true});return true}
       if(side.contains(target)&&target!==document.body){if(query&&target===search){search.value='';query='';paint();return true}toggle(false);o.root.focus({preventScroll:true});return true}
