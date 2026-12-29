@@ -908,7 +908,7 @@ async function connectComputer(again){
   if(!own){toast('Open one of your own environments first.',true);return}
   if(!document.querySelector('link[data-office]')){const l=document.createElement('link');l.rel='stylesheet';l.href='/office.css';l.dataset.office='';await new Promise(r=>{l.onload=l.onerror=r;document.head.append(l)})}
   const host=document.querySelector('.of')||document.body;
-  const {dialog,updateSources}=openBridgeDialog({env:own.id,envName:own.name,openProjects:()=>{dialog.close();tl.openProjectsModal(null,{host})}});
+  const {dialog,updateSources}=openBridgeDialog({env:own.id,envName:own.name,sources:[],openProjects:()=>{again=null;dialog.close();tl.openProjectsModal(null,{host})}});
   // Say when the new computer connects, and go back to the thread it was for.
   let found=0;
   const look=async()=>{
@@ -917,7 +917,7 @@ async function connectComputer(again){
     updateSources([...d.sources.map(s=>s.source),...d.others].map(source=>({source})));found=d.sources.length;
   };
   const timer=setInterval(look,4000);
-  dialog.addEventListener('close',()=>{clearInterval(timer);if(found&&!document.querySelector('dialog[open]'))again?.()},{once:true});
+  dialog.addEventListener('close',()=>{clearInterval(timer);if(found)again?.()},{once:true});
   dialog.addEventListener('keydown',e=>e.stopPropagation());
   host.append(dialog);dialog.showModal();look();
 }

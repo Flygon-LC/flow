@@ -117,6 +117,18 @@ test('server: a start is queued for its owner\'s source, waits for the thread id
   st.close();
 });
 
+test('server: the same start arriving twice at once gives one thread, and both get it',async()=>{
+  // Like Postgres: every read and write takes a turn, and a second insert with the same id does nothing.
+  const rows=new Map(),turn=v=>new Promise(r=>setImmediate(()=>r(v)));
+  const reports=[];
+  const storage={saveReport:async(email,data)=>{reports.push({email,received:data.received,data});return true},reports:()=>turn(reports),
+    actions:()=>turn([...rows.values()]),queue:async a=>{await turn();if(rows.has(a.id))return false;rows.set(a.id,a);return true},claim:()=>turn([])};
+  const st=officeState({now:()=>1e12,storage});await st.report(ann,{source:src,agents:[],threads:INDEX});
+  const start={owner:ann,source:src,project:'p1',text:'Once',id:'0f8fad5b-d9cb-469f-a165-70867728950e'};
+  const [a,b]=await Promise.all([st.start(start),st.start(start)]);
+  assert.equal(a.id,b.id);assert.equal(rows.size,1);st.close();
+});
+
 test('page: a card becomes the title and message, long descriptions give way, the project is matched',()=>{
   assert.equal(PAGE_MAX,START_MAX);
   const card={number:12,title:'Sign-up form',description:'Why it exists.',checklist:[{text:'Email',done:true},{text:'Name',done:false}],links:[{url:'https://example.test/pr/1'}]};
